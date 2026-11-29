@@ -314,8 +314,10 @@ classDiagram
     class CodeReviewService {
         -GeminiClient _gemini
         -str _requirements
-        +submit_zip(data, filename, student, language) dict
-        +submit_github(url, student, language) dict
+        +add_assignment_file(data, filename) dict
+        +add_assignment_text(text) dict
+        +submit_zip(data, filename, student, language, assignment_id) dict
+        +submit_github(url, student, language, assignment_id) dict
         +validate_review(review, files)$ tuple
         +similarity_overview() List
         +compare_submissions(id_a, id_b) dict

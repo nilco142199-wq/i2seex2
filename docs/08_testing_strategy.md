@@ -38,12 +38,14 @@
 | Video page (JS) | browser test: real 20 s MP4 → fake Gemini | Progress → Hebrew summary, chapter click seeks the player, Q&A answer with timestamp |
 | `CodeBundle` | `test_zip_is_read_safely_and_metrics_are_real`, `test_bad_uploads_are_refused_with_a_reason` | `../` paths, binaries, node_modules skipped; counts correct; non-zip / no code / non-GitHub URLs refused |
 | `CodeReviewService` | `test_no_invented_homework_reviews`, `test_without_api_key_nothing_is_invented`, `test_similarity_finds_copied_code_even_with_renamed_names`, `test_llm_review_is_checked_against_the_real_files`, `test_requirements_can_be_set` | Empty at start; no scores without a key; renamed copy ≥ 80 %, unrelated < 20 %; findings citing invented files removed (3 of 3), score clamped |
+| `CodeReviewService` (assignment) | `test_student_uploads_the_assignment_and_gets_a_grade`, `test_bad_assignment_files_are_refused` | PDF sent to Gemini as a document, .docx text extracted, pasted text used, default = lecturer's; empty / fake PDF / .png / unknown id refused; grade = sum of points, capped per requirement |
+| Online deployment (`server.py` as on Render) | `TestOnlineDeployment` (4 tests, real server process with `PORT` + `INSTRUCTOR_PASSWORD`) | Lecturer routes 401 without login, 200 after; student routes open; 5 wrong passwords → blocked; Sheets link needs the key |
 | Homework page (JS) | browser test: student uploads, lecturer uploads two more | Student sees only own; lecturer sees 3, similar pair 76 %, comparison table + AI paragraph |
 | `HeadCounter` (JS) | browser test with a stand-in detector | Tiling covers the image; duplicates across tiles merged (36 of 36 faces) |
 | `QREngine` (JS) | browser test with a fake camera showing the projected QR | QR rendered by the instructor view decodes in the student view |
 | `ThreadedHTTPServer` | `tests/load_test.py` | 150 students: 0 failures, p95 verify ≈ 250 ms; 300 students: 0 failures |
 
-**Current result:** `Ran 39 tests … OK` and load test `✅ PASS` (150 and 300 students).
+**Current result:** `Ran 49 tests … OK` and load test `✅ PASS` (150 and 300 students).
 
 ## 8.4 Test data
 - Roster = the **lecturer's class list: 104 students**, Hebrew names, no ID numbers (`seed_students.py`); everyone starts absent.

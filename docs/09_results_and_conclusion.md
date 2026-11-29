@@ -32,6 +32,7 @@ A single web application, started with one command (`python3 server.py --tunnel`
 - Data is **in memory**: restarting the server clears the session (export the CSV first).
 - **No authentication**: anyone with the link can open instructor mode; students are identified by device, not by account.
 - A student with **two phones** or who wipes all site data gets a new device identity (still needs to be in the room).
+- Online (Render free plan): sleeps after 15 minutes idle and keeps data only in memory – attendance must be exported after each class; a database would remove this limit.
 - Homework review: the AI score is advice for the lecturer, not a grade; similarity is a hint (shared starter code also counts). Long projects may not fit entirely (the files left out are listed). Video summaries need the lecturer's own free Gemini API key and internet; uploads through the public tunnel are limited to 100 MB (use localhost for long recordings).
 - Photo head count needs **internet** the first time (model download) and is advisory.
 

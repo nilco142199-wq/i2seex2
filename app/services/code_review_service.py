@@ -9,15 +9,17 @@ Flow:  student uploads a .zip (or a public GitHub link)
 
 Without GEMINI_API_KEY nothing is invented: the submission shows its real metrics and similarity only.
 """
+import re
 import threading
 import uuid
+from collections import OrderedDict
 from typing import Any, Dict, List, Optional
 
 from app.repositories.datastore import DataStore
 from app.models.homework_review import HomeworkSubmission
 from app.services.gemini_client import GeminiClient, GeminiError, _SSL
 from app.services.code_analysis import (CodeBundle, SubmissionError, fetch_github_zip, similarity,
-                                        matching_files, parse_github_url)
+                                        matching_files, parse_github_url, read_assignment, _assignment_text)
 
 DEFAULT_REQUIREMENTS = """Ex2 – Vibe Coding & Deep Designing: Web-based Teaching Tool (Intro to Software Engineering, OOP/OOD)
 1. README: the problem, the goal and the scope, and how to install and run the project.
@@ -34,12 +36,14 @@ DEFAULT_REQUIREMENTS = """Ex2 – Vibe Coding & Deep Designing: Web-based Teachi
 
 class CodeReviewService:
     MAX_SIMILARITY_PAIRS = 20
+    MAX_ASSIGNMENT_STORE_BYTES = 150 * 1024 * 1024   # uploaded assignment files kept in memory (oldest dropped)
 
     def __init__(self, datastore: DataStore = None, gemini: Optional[GeminiClient] = None):
         self._datastore = datastore or DataStore()
         self._gemini = gemini or GeminiClient()
         self._requirements = DEFAULT_REQUIREMENTS
         self._comparison_cache: Dict[str, str] = {}
+        self._assignments: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()   # id -> assignment the student uploaded
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ settings
@@ -58,29 +62,76 @@ class CodeReviewService:
         self._requirements = text
         return {"success": True, "requirements": text}
 
+    # ------------------------------------------------------------------ the assignment (uploaded by the student)
+    def add_assignment_file(self, data: bytes, filename: str) -> Dict[str, Any]:
+        try:
+            doc = read_assignment(data, filename)
+        except SubmissionError as e:
+            return {"success": False, "error": str(e)}
+        return self._store_assignment(doc)
+
+    def add_assignment_text(self, text: str) -> Dict[str, Any]:
+        try:
+            doc = _assignment_text(text or "", "Pasted assignment text")
+        except SubmissionError as e:
+            return {"success": False, "error": str(e)}
+        return self._store_assignment(doc)
+
+    def _store_assignment(self, doc: Dict[str, Any]) -> Dict[str, Any]:
+        aid = "as-" + uuid.uuid4().hex[:10]
+        with self._lock:
+            self._assignments[aid] = doc
+            while sum(len(d.get("pdf") or b"") + len(d.get("text") or "") for d in self._assignments.values()) \
+                    > self.MAX_ASSIGNMENT_STORE_BYTES and len(self._assignments) > 1:
+                self._assignments.popitem(last=False)
+        preview = (doc.get("text") or "")[:300]
+        return {"success": True, "assignment_id": aid, "label": doc["label"], "kind": doc["kind"], "preview": preview}
+
+    def _get_assignment(self, assignment_id: Optional[str]):
+        """(assignment dict or None for the lecturer's requirements, error text or None)."""
+        if not assignment_id:
+            return None, None
+        with self._lock:
+            doc = self._assignments.get(assignment_id)
+        if not doc:
+            return None, "The uploaded assignment was not found (the server may have restarted) – upload it again."
+        return doc, None
+
     # ------------------------------------------------------------------ submitting
-    def submit_zip(self, data: bytes, filename: str, student_name: str, language: str = "en") -> Dict[str, Any]:
+    def submit_zip(self, data: bytes, filename: str, student_name: str, language: str = "en",
+                   assignment_id: Optional[str] = None, owner_device: Optional[str] = None) -> Dict[str, Any]:
         name = self._clean_name(student_name)
         if not name:
             return {"success": False, "error": "Write the student's name."}
+        assignment, err = self._get_assignment(assignment_id)
+        if err:
+            return {"success": False, "error": err}
         try:
             bundle = CodeBundle.from_zip_bytes(data)
         except SubmissionError as e:
             return {"success": False, "error": str(e)}
         sub = self._register(bundle, name, "zip", (filename or "homework.zip")[:120])
-        threading.Thread(target=self._run_review, args=(sub, bundle, language), daemon=True).start()
+        sub.owner_device = owner_device
+        self._attach_assignment(sub, assignment)
+        threading.Thread(target=self._run_review, args=(sub, bundle, language, assignment), daemon=True).start()
         return {"success": True, "submission": sub.to_summary()}
 
-    def submit_github(self, url: str, student_name: str, language: str = "en") -> Dict[str, Any]:
+    def submit_github(self, url: str, student_name: str, language: str = "en",
+                      assignment_id: Optional[str] = None, owner_device: Optional[str] = None) -> Dict[str, Any]:
         name = self._clean_name(student_name)
         if not name:
             return {"success": False, "error": "Write the student's name."}
+        assignment, err = self._get_assignment(assignment_id)
+        if err:
+            return {"success": False, "error": err}
         try:
             owner, repo = parse_github_url(url)
         except SubmissionError as e:
             return {"success": False, "error": str(e)}
         sub = HomeworkSubmission(self._new_id(), name, "github", f"github.com/{owner}/{repo}", [], {}, set(), {})
         sub.stage = "Downloading the repository from GitHub…"
+        sub.owner_device = owner_device
+        self._attach_assignment(sub, assignment)
         self._datastore.add_review(sub)
 
         def job():
@@ -91,7 +142,7 @@ class CodeReviewService:
                 sub.status, sub.error, sub.stage = "failed", str(e), ""
                 return
             self._fill(sub, bundle)
-            self._run_review(sub, bundle, language)
+            self._run_review(sub, bundle, language, assignment)
 
         threading.Thread(target=job, daemon=True).start()
         return {"success": True, "submission": sub.to_summary()}
@@ -99,6 +150,15 @@ class CodeReviewService:
     # Kept for older clients: POST /api/review/analyze {repo_url, student_name}
     def analyze_repo(self, repo_url: str, student_name: str, language: str = "en") -> Dict[str, Any]:
         return self.submit_github(repo_url, student_name, language)
+
+    @staticmethod
+    def _attach_assignment(sub: HomeworkSubmission, assignment: Optional[Dict[str, Any]]) -> None:
+        if assignment:
+            sub.assignment_label = assignment["label"]
+            sub.assignment_kind = assignment["kind"]
+        else:
+            sub.assignment_label = "Lecturer's requirements"
+            sub.assignment_kind = "default"
 
     @staticmethod
     def _clean_name(name: str) -> str:
@@ -122,7 +182,8 @@ class CodeReviewService:
         sub.file_fingerprints = bundle.file_fingerprints()
 
     # ------------------------------------------------------------------ the review job
-    def _run_review(self, sub: HomeworkSubmission, bundle: CodeBundle, language: str) -> None:
+    def _run_review(self, sub: HomeworkSubmission, bundle: CodeBundle, language: str,
+                    assignment: Optional[Dict[str, Any]] = None) -> None:
         if not self._gemini.enabled:
             sub.status, sub.stage = "completed", ""
             sub.error = None
@@ -131,13 +192,21 @@ class CodeReviewService:
             sub.stage = "Gemini is reading the code…"
             text, omitted = bundle.prompt_text()
             sub.omitted_files = omitted
-            review = self._gemini.review_homework(text, self._requirements, sub.student_name, language)
+            requirements = (assignment or {}).get("text") or self._requirements
+            pdf = (assignment or {}).get("pdf")
+            def show(msg: str) -> None:
+                sub.stage = msg.replace("Gemini is working", "Gemini is reading the code and grading it")
+                print(f"  📝 Homework ({sub.student_name}): {sub.stage}", flush=True)
+            review = self._gemini.review_homework(text, requirements, sub.student_name, language,
+                                                  assignment_pdf=pdf, on_status=show)
             sub.stage = "Checking the review against the files…"
             sub.review, sub.removed_claims = self.validate_review(review, sub.files)
             sub.ai_model = f"Google Gemini ({self._gemini.last_model_used})"
             sub.status, sub.stage = "completed", ""
+            print(f"  ✅ Homework ({sub.student_name}): graded {sub.overall_score}/100 by {sub.ai_model}", flush=True)
         except GeminiError as e:
             sub.status, sub.error, sub.stage = "failed", str(e), ""
+            print(f"  ⚠️ Homework ({sub.student_name}) failed: {e}", flush=True)
         except Exception as e:  # never leave a submission stuck on "processing"
             sub.status, sub.error, sub.stage = "failed", f"Unexpected error: {e}", ""
 
@@ -179,13 +248,31 @@ class CodeReviewService:
             items = []
             for it in r.get(key) or []:
                 it = dict(it)
+                if key == "requirements" and isinstance(it.get("max_points"), (int, float)):
+                    mx = max(0.0, float(it["max_points"]))
+                    pts = float(it.get("points") or 0)
+                    it["max_points"] = round(mx, 1)
+                    it["points"] = round(min(max(pts, 0.0), mx), 1)      # never more than the requirement is worth
                 had = bool(it.get("evidence"))
                 it["evidence"] = clean_evidence(it.get("evidence"))
                 if had and not it["evidence"]:
                     removed += 1
+                    if key == "requirements" and it.get("points"):
+                        # the only evidence was a file that is not in the submission → no points for it
+                        it["points"] = 0
+                        it["comment"] = (it.get("comment") or "") + " (0 points: the file the AI cited is not in the submission.)"
                 it["verified"] = bool(it["evidence"]) or it.get("status") in ("missing", "not_applicable")
                 items.append(it)
             r[key] = items
+
+        # The grade is the sum of the points per requirement (consistent, explainable), not a free number.
+        total_max = sum(q.get("max_points") or 0 for q in r["requirements"])
+        if total_max > 0:
+            r["overall_score"] = round(100 * sum(q.get("points") or 0 for q in r["requirements"]) / total_max)
+            r.setdefault("scores", {})["requirements"] = r["overall_score"]    # one number, not two
+            # the explanation must not contradict the grade ("scored 75 out of 100" while the grade is 80)
+            r["grade_explanation"] = re.sub(r"\b\d{1,3}(?:\.\d+)?\s*(?:/|out of)\s*100\b(?:\s*points)?",
+                                            f"{r['overall_score']}/100", r.get("grade_explanation") or "")
 
         patterns = []
         for it in r.get("design_patterns") or []:
@@ -217,14 +304,19 @@ class CodeReviewService:
         return r, removed
 
     # ------------------------------------------------------------------ reading
-    def get_all_reviews(self) -> List[Dict[str, Any]]:
+    def get_all_reviews(self, owner_device: Optional[str] = None) -> List[Dict[str, Any]]:
+        """All submissions, or – when owner_device is given – only the ones uploaded from that browser."""
         subs = self._datastore.get_all_reviews()
+        if owner_device is not None:
+            subs = [s for s in subs if s.owner_device == owner_device]
         subs.sort(key=lambda s: (s.overall_score is None, -(s.overall_score or 0), s.student_name))
         return [s.to_summary() for s in subs]
 
-    def get_review_by_id(self, submission_id: str) -> Optional[Dict[str, Any]]:
+    def get_review_by_id(self, submission_id: str, owner_device: Optional[str] = None) -> Optional[Dict[str, Any]]:
         sub = self._datastore.get_review(submission_id)
-        return sub.to_dict() if sub else None
+        if not sub or (owner_device is not None and sub.owner_device != owner_device):
+            return None                       # another student's submission looks like "not found"
+        return sub.to_dict()
 
     def similarity_overview(self) -> List[Dict[str, Any]]:
         """Pairs of submissions whose code is most alike (a hint for the lecturer, not a verdict)."""

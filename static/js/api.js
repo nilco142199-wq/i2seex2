@@ -17,6 +17,13 @@ class ApiClient {
     try {
       const response = await fetch(`${this.BASE_URL}${endpoint}`, config);
       const data = await response.json();
+      if (response.status === 401 && data.auth_required && typeof Auth !== 'undefined') {
+        // The lecturer's login expired (or this is a student) → ask again instead of failing silently
+        Auth.isInstructor = false;
+        if (typeof app !== 'undefined' && app && app.state.currentRole === 'lecturer') {
+          Auth.ensureInstructor().then(ok => { if (!ok) app.chooseRole('student'); });
+        }
+      }
       if (!response.ok) {
         throw new Error(data.error || data.message || `HTTP error ${response.status}`);
       }
@@ -315,11 +322,33 @@ class ApiClient {
     return this.request(`/api/review/compare?id_a=${idA}&id_b=${idB}`);
   }
 
-  static async analyzeRepo(repoUrl, studentName, language = 'en') {
+  static async analyzeRepo(repoUrl, studentName, language = 'en', assignmentId = null) {
     return this.request('/api/review/analyze', {
       method: 'POST',
-      body: JSON.stringify({ repo_url: repoUrl, student_name: studentName, language })
+      body: JSON.stringify({ repo_url: repoUrl, student_name: studentName, language, assignment_id: assignmentId })
     });
+  }
+
+  /** The assignment the student is graded against: a PDF / Word / text file (raw body). */
+  static uploadAssignmentFile(file) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/review/assignment');
+      xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+      xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
+      xhr.onload = () => {
+        let data = {};
+        try { data = JSON.parse(xhr.responseText || '{}'); } catch (e) { /* non-JSON error page */ }
+        if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
+        reject(new Error(data.error || `Assignment upload failed (HTTP ${xhr.status}).`));
+      };
+      xhr.onerror = () => reject(new Error('Network error while uploading the assignment – try again.'));
+      xhr.send(file);
+    });
+  }
+
+  static async addAssignmentText(text) {
+    return this.request('/api/review/assignment-text', { method: 'POST', body: JSON.stringify({ text }) });
   }
 
   static async setReviewRequirements(text) {
@@ -327,7 +356,7 @@ class ApiClient {
   }
 
   /** Uploads a homework .zip (raw body) – the server reads it in memory and starts the review job. */
-  static uploadHomeworkZip(file, studentName, language = 'en', onProgress = () => {}) {
+  static uploadHomeworkZip(file, studentName, language = 'en', onProgress = () => {}, assignmentId = null) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', '/api/review/upload-zip');
@@ -335,6 +364,7 @@ class ApiClient {
       xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
       xhr.setRequestHeader('X-Student-Name', encodeURIComponent(studentName));
       xhr.setRequestHeader('X-Review-Language', language);
+      if (assignmentId) xhr.setRequestHeader('X-Assignment-Id', assignmentId);
       xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100)); };
       xhr.onload = () => {
         let data = {};

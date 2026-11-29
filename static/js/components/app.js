@@ -13,7 +13,25 @@ class App {
     this.pollInterval = null;
   }
 
+  /** Switching to lecturer mode needs the password when the server has one (see auth.js). */
+  async chooseRole(role) {
+    if (role === 'lecturer' && !(await Auth.ensureInstructor())) {
+      role = 'student';
+    }
+    this.state.setRole(role);
+    this.updateRoleUI(role);
+    return role;
+  }
+
   async init() {
+    await Auth.load();
+    if (this.state.currentRole === 'lecturer' && Auth.enabled && !Auth.isInstructor) {
+      // Not logged in: start as a student; ask for the password only if lecturer mode was asked for
+      const wanted = this.state.roleChosen;
+      this.state.currentRole = 'student';
+      this.state.activeTab = 'attendance';
+      if (wanted) setTimeout(() => this.chooseRole('lecturer'), 300);
+    }
     this.bindNavigation();
     this.bindRoleSwitcher();
     this.state.subscribe('tab', (tab) => this.switchTab(tab));
@@ -54,7 +72,7 @@ class App {
     if (roleSelect) {
       roleSelect.value = this.state.currentRole;
       roleSelect.addEventListener('change', (e) => {
-        this.state.setRole(e.target.value);
+        this.chooseRole(e.target.value);
       });
     }
   }
@@ -65,11 +83,9 @@ class App {
     if (!chooser) return;
     if (!this.state.roleChosen) chooser.style.display = 'flex';
     chooser.querySelectorAll('[data-choose-role]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const role = e.currentTarget.getAttribute('data-choose-role');
+      btn.addEventListener('click', async (e) => {
         chooser.style.display = 'none';
-        this.state.setRole(role);
-        this.updateRoleUI(role);
+        const role = await this.chooseRole(e.currentTarget.getAttribute('data-choose-role'));
         this.state.setActiveTab(role === 'student' ? 'attendance' : 'dashboard');
         this.switchTab(this.state.activeTab);
       });

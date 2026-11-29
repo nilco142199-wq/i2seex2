@@ -568,6 +568,7 @@ class TestHomeworkReview(unittest.TestCase):
 
     def setUp(self):
         from app.services.gemini_client import GeminiClient
+        GeminiClient._cooldown.clear()
         self.offline = CodeReviewService(DataStore(), gemini=GeminiClient(api_key=""))
 
     def _wait(self, service, sub_id):
@@ -636,7 +637,10 @@ class TestHomeworkReview(unittest.TestCase):
             d = self._wait(service, res["submission"]["submission_id"])
             self.assertEqual(d["status"], "completed", d["error"])
             r = d["review"]
-            self.assertEqual(r["overall_score"], 100)                          # clamped
+            self.assertEqual(r["overall_score"], 40)    # (10 + 30 + 0) / 100: from the points, "140" ignored;
+                                                        # "Class diagram" cited a missing file → 0 points
+            self.assertEqual(r["requirements"][1]["points"], 30)               # 45 clamped to its max of 30
+            self.assertEqual(r["scores"]["requirements"], 40)                 # same number as the grade
             self.assertEqual([p["name"] for p in r["design_patterns"]], ["Template Method"])  # ghost.py removed
             self.assertEqual([i["file"] for i in r["issues"]], ["src/shapes.py"])            # database.py removed
             self.assertEqual(r["solid"][0]["evidence"][0]["file"], "src/shapes.py")          # "shapes.py" resolved
@@ -659,6 +663,208 @@ class TestHomeworkReview(unittest.TestCase):
         self.assertFalse(self.offline.set_requirements("x")["success"])
         self.assertTrue(self.offline.set_requirements("1. Implement Observer. 2. Tests.")["success"])
         self.assertIn("Observer", self.offline.get_requirements())
+
+    def test_student_uploads_the_assignment_and_gets_a_grade(self):
+        """The student uploads the assignment (PDF / Word / text) together with the solution."""
+        import base64, io, zipfile, time
+        from tests.fake_gemini import FakeGemini
+        from app.services.gemini_client import GeminiClient
+        fake = FakeGemini(retired_models=()).start()
+        try:
+            service = CodeReviewService(DataStore(), gemini=GeminiClient(api_key="k", base_url=fake.base_url))
+            sol = _zip({"p/src/shapes.py": SHAPES, "p/tests/test_shapes.py": TESTS, "p/README.md": "# Shapes"})
+
+            # 1) PDF → sent to Gemini as a document
+            pdf = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"
+            a = service.add_assignment_file(pdf, "Ex3 Observer.pdf")
+            self.assertTrue(a["success"]); self.assertEqual(a["kind"], "pdf")
+            d = self._wait(service, service.submit_zip(sol, "hw.zip", "Dana", assignment_id=a["assignment_id"])["submission"]["submission_id"])
+            self.assertEqual(d["status"], "completed", d["error"])
+            self.assertEqual(d["assignment_label"], "Ex3 Observer.pdf")
+            self.assertEqual(base64.b64decode(fake.review_pdfs[-1]), pdf)
+            self.assertIn("attached PDF", fake.review_prompts[-1])
+
+            # 2) Word (.docx) → text extracted and put in the prompt
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as zf:
+                zf.writestr("word/document.xml", '<w:document><w:body><w:p><w:r><w:t>1. Implement the Strategy pattern</w:t></w:r></w:p>'
+                                                 '<w:p><w:r><w:t>2. Write unit tests (20 points)</w:t></w:r></w:p></w:body></w:document>')
+            a = service.add_assignment_file(buf.getvalue(), "ex4.docx")
+            self.assertEqual(a["kind"], "text")
+            self._wait(service, service.submit_zip(sol, "hw.zip", "Noa", assignment_id=a["assignment_id"])["submission"]["submission_id"])
+            self.assertIn("Implement the Strategy pattern\n2. Write unit tests (20 points)", fake.review_prompts[-1])
+            self.assertIsNone(fake.review_pdfs[-1])
+
+            # 3) pasted text
+            a = service.add_assignment_text("Build a bank account class with deposit and withdraw, plus tests.")
+            self._wait(service, service.submit_zip(sol, "hw.zip", "Yossi", assignment_id=a["assignment_id"])["submission"]["submission_id"])
+            self.assertIn("bank account class", fake.review_prompts[-1])
+
+            # 4) nothing uploaded → the lecturer's requirements
+            d = self._wait(service, service.submit_zip(sol, "hw.zip", "Avi")["submission"]["submission_id"])
+            self.assertEqual(d["assignment_label"], "Lecturer's requirements")
+            self.assertIn("Ex2", fake.review_prompts[-1])
+        finally:
+            fake.stop()
+
+    def test_bad_assignment_files_are_refused(self):
+        s = self.offline
+        self.assertFalse(s.add_assignment_file(b"", "a.pdf")["success"])
+        self.assertFalse(s.add_assignment_file(b"not a pdf at all", "a.pdf")["success"])
+        self.assertFalse(s.add_assignment_file(b"PK\x03\x04junk", "a.docx")["success"])
+        self.assertFalse(s.add_assignment_file(b"\x89PNG", "photo.png")["success"])
+        self.assertFalse(s.add_assignment_text("short")["success"])
+        res = s.submit_zip(_zip({"a.py": SHAPES}), "x.zip", "Dana", assignment_id="as-doesnotexist")
+        self.assertFalse(res["success"]); self.assertIn("upload it again", res["error"])
+
+    def test_busy_gemini_shows_progress_and_gives_up_in_time(self):
+        """Google overloaded on every model → the page shows what is happening and the job ends with a reason."""
+        import time
+        from tests.fake_gemini import FakeGemini
+        from app.services.gemini_client import GeminiClient
+        models = ("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite")
+        fake = FakeGemini(retired_models=(), busy_models=models).start()
+        try:
+            client = GeminiClient(api_key="k", base_url=fake.base_url)
+            client.retry_delays = (0.05,)
+            client.max_generate_seconds = 8
+            service = CodeReviewService(DataStore(), gemini=client)
+            sub_id = service.submit_zip(_zip({"a.py": SHAPES}), "x.zip", "Dana")["submission"]["submission_id"]
+            stages, t0 = set(), time.time()
+            while service.get_review_by_id(sub_id)["status"] == "processing" and time.time() - t0 < 20:
+                stages.add(service.get_review_by_id(sub_id)["stage"]); time.sleep(0.01)
+            d = service.get_review_by_id(sub_id)
+            self.assertEqual(d["status"], "failed")
+            self.assertIn("overloaded", d["error"])
+            self.assertTrue(any("busy" in st for st in stages), stages)
+            self.assertLess(time.time() - t0, 15)
+        finally:
+            fake.stop()
+
+    def test_model_that_does_not_answer_is_skipped(self):
+        """A model that hangs is given attempt_timeout seconds, then the next model answers."""
+        import time
+        from tests.fake_gemini import FakeGemini
+        from app.services.gemini_client import GeminiClient
+        fake = FakeGemini(retired_models=(), slow_models=("gemini-3.8-flash",)).start()
+        try:
+            client = GeminiClient(api_key="k", base_url=fake.base_url)
+            client.attempt_timeout = 1
+            t0 = time.time()
+            text = client.generate([{"file_data": {"file_uri": "https://fake/files/abc123", "mime_type": "video/mp4"}},
+                                    {"text": "Question: when is the homework due?"}])
+            self.assertTrue(text)
+            self.assertEqual(client.last_model_used, "gemini-3.7-flash")
+            self.assertLess(time.time() - t0, 3.5)          # did not wait for the hanging model
+        finally:
+            fake.stop()
+
+    def test_models_are_discovered_and_thinking_fallback(self):
+        """The client asks Google which Flash models the key has (stable first), and drops thinkingConfig if refused."""
+        from tests.fake_gemini import FakeGemini
+        from app.services.gemini_client import GeminiClient
+        fake = FakeGemini(retired_models=(), no_thinking_models=("gemini-2.5-flash",)).start()
+        try:
+            client = GeminiClient(api_key="k", base_url=fake.base_url)
+            client.discover = True
+            models = client.available_models()
+            self.assertEqual(models, ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview"])
+            text = client.generate([{"file_data": {"file_uri": "https://fake/files/abc123", "mime_type": "video/mp4"}},
+                                    {"text": "Question: when is the homework due?"}])
+            self.assertTrue(text)
+            self.assertEqual(client.last_model_used, "gemini-2.5-flash")       # answered after the plain retry
+        finally:
+            fake.stop()
+
+    def test_failed_model_is_skipped_next_time(self):
+        """A model that did not answer is not tried again for a while – the next request goes straight to a good one."""
+        import time
+        from tests.fake_gemini import FakeGemini
+        from app.services.gemini_client import GeminiClient
+        fake = FakeGemini(retired_models=(), slow_models=("gemini-3.8-flash",)).start()
+        try:
+            client = GeminiClient(api_key="k", base_url=fake.base_url)
+            client.attempt_timeout = 1
+            q = [{"file_data": {"file_uri": "https://fake/files/abc123", "mime_type": "video/mp4"}},
+                 {"text": "Question: when is the homework due?"}]
+            client.generate(q)                                   # 3.8 times out → 3.7 answers
+            t0 = time.time()
+            client.generate(q)                                   # 3.8 is skipped this time
+            self.assertLess(time.time() - t0, 0.8)
+            self.assertEqual(client.last_model_used, "gemini-3.7-flash")
+        finally:
+            fake.stop()
+            GeminiClient._cooldown.clear()
+
+class TestOnlineDeployment(unittest.TestCase):
+    """The server as it runs on Render: PORT from the platform and a lecturer password."""
+
+    @classmethod
+    def setUpClass(cls):
+        import os, socket, subprocess, sys, time
+        sock = socket.socket(); sock.bind(("127.0.0.1", 0)); cls.port = sock.getsockname()[1]; sock.close()
+        env = dict(os.environ, PORT=str(cls.port), RENDER="true", RENDER_EXTERNAL_URL=f"http://127.0.0.1:{cls.port}",
+                   INSTRUCTOR_PASSWORD="test-pass", GEMINI_API_KEY="")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        cls.proc = subprocess.Popen([sys.executable, "server.py"], cwd=root, env=env,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.base = f"http://127.0.0.1:{cls.port}"
+        for _ in range(50):
+            try:
+                cls._call("/api/status"); break
+            except Exception:
+                time.sleep(0.1)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate(); cls.proc.wait(5)
+
+    @classmethod
+    def _call(cls, path, data=None, cookie=None, headers=None):
+        import json, urllib.request, urllib.error
+        req = urllib.request.Request(cls.base + path, data=json.dumps(data).encode() if data is not None else None,
+                                     headers={"Content-Type": "application/json", **(headers or {}),
+                                              **({"Cookie": cookie} if cookie else {})})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+
+    def _login(self):
+        import re
+        status, headers, _ = self._call("/api/instructor/login", {"password": "test-pass"}, headers={"CF-Connecting-IP": "1.1.1.1"})
+        self.assertEqual(status, 200)
+        return re.search(r"cs302_instructor=[0-9a-f]{64}", " ".join(headers.get_all("Set-Cookie"))).group(0)
+
+    def test_lecturer_actions_need_the_password(self):
+        for path in ("/api/session/start", "/api/poll/create", "/api/attendance/toggle", "/api/review/requirements"):
+            self.assertEqual(self._call(path, {})[0], 401, path)
+        for path in ("/api/session/qr", "/api/attendance/export.csv"):
+            self.assertEqual(self._call(path)[0], 401, path)
+        cookie = self._login()
+        self.assertEqual(self._call("/api/session/start", {}, cookie=cookie)[0], 200)
+        self.assertEqual(self._call("/api/session/qr", cookie=cookie)[0], 200)
+
+    def test_students_are_not_blocked(self):
+        for path in ("/api/status", "/api/attendance", "/api/poll", "/api/feedback", "/api/review", "/"):
+            self.assertEqual(self._call(path)[0], 200, path)
+
+    def test_wrong_passwords_are_limited(self):
+        for i in range(5):
+            self.assertEqual(self._call("/api/instructor/login", {"password": f"x{i}"}, headers={"CF-Connecting-IP": "6.6.6.6"})[0], 401)
+        status, _, body = self._call("/api/instructor/login", {"password": "test-pass"}, headers={"CF-Connecting-IP": "6.6.6.6"})
+        self.assertEqual(status, 401); self.assertIn(b"Too many", body)
+
+    def test_google_sheets_link_needs_the_key(self):
+        import hashlib, hmac, json
+        key = hmac.new(b"test-pass", b"cs302:attendance-export-v1", hashlib.sha256).hexdigest()[:32]
+        self.assertEqual(self._call(f"/api/attendance/export.csv?key={key}")[0], 200)
+        self.assertEqual(self._call("/api/attendance/export.csv?key=wrong")[0], 401)
+        info = json.loads(self._call("/api/server-info")[2])
+        self.assertTrue(info["instructor_auth"]); self.assertFalse(info["is_instructor"]); self.assertIsNone(info["export_key"])
+        self.assertEqual(info["mode"], "cloud")
+
 
 
 if __name__ == "__main__":

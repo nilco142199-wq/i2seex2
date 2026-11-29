@@ -286,3 +286,54 @@ def fetch_github_zip(url: str, ssl_context=None, timeout: int = 60) -> Tuple[byt
     if len(data) > MAX_ZIP_BYTES:
         raise SubmissionError("The repository is larger than 30 MB – upload a .zip of the code only.")
     return data, f"github.com/{owner}/{repo}"
+
+
+# ---------------------------------------------------------------------- assignment documents
+MAX_ASSIGNMENT_BYTES = 15 * 1024 * 1024
+
+
+def read_assignment(data: bytes, filename: str) -> Dict[str, Any]:
+    """
+    The assignment the student is graded against.
+      PDF          → kept as bytes and sent to Gemini as a document (Gemini reads text, tables and figures)
+      Word (.docx) → text extracted here (standard library: the .docx is a zip of XML)
+      .txt / .md   → text
+    Returns {"kind": "pdf"|"text", "label": filename, "text"?: str, "pdf"?: bytes}.
+    """
+    name = (filename or "assignment").strip()[:150]
+    low = name.lower()
+    if not data:
+        raise SubmissionError("The assignment file is empty.")
+    if len(data) > MAX_ASSIGNMENT_BYTES:
+        raise SubmissionError("The assignment file is larger than 15 MB.")
+    if low.endswith(".pdf") or data[:5] == b"%PDF-":
+        if data[:5] != b"%PDF-":
+            raise SubmissionError("This file is not a valid PDF.")
+        return {"kind": "pdf", "label": name, "pdf": data}
+    if low.endswith(".docx"):
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                info = zf.getinfo("word/document.xml")
+                if info.file_size > 20 * 1024 * 1024:
+                    raise SubmissionError("The Word document is too large.")
+                xml = zf.read(info).decode("utf-8", errors="replace")
+        except (zipfile.BadZipFile, KeyError):
+            raise SubmissionError("This file is not a valid Word (.docx) document.")
+        xml = re.sub(r"</w:p>", "\n", xml)
+        xml = re.sub(r"<w:tab/>", "\t", xml)
+        text = re.sub(r"<[^>]+>", "", xml)
+        text = (text.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                    .replace("&quot;", '"').replace("&apos;", "'"))
+        return _assignment_text(text, name)
+    if low.endswith((".txt", ".md", ".markdown", ".rst")):
+        return _assignment_text(data.decode("utf-8", errors="replace"), name)
+    if low.endswith(".doc"):
+        raise SubmissionError("Old Word (.doc) files are not supported – save it as .docx or PDF.")
+    raise SubmissionError("Upload the assignment as PDF, Word (.docx) or a text file – or paste its text.")
+
+
+def _assignment_text(text: str, label: str) -> Dict[str, Any]:
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    if len(text) < 20:
+        raise SubmissionError("The assignment has almost no text – check that it is the right file.")
+    return {"kind": "text", "label": label, "text": text[:60000]}

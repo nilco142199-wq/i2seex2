@@ -1,0 +1,19 @@
+# Render Blueprint – deploys the CS302 Classroom Suite as a free web service.
+# Render dashboard → New → Blueprint → choose this GitHub repository.
+# The two secrets (GEMINI_API_KEY, INSTRUCTOR_PASSWORD) are typed in Render's dashboard – never in git.
+services:
+  - type: web
+    name: cs302-classroom
+    runtime: python
+    plan: free
+    region: frankfurt                  # closest free region to Israel
+    buildCommand: pip install -r requirements.txt
+    startCommand: python3 server.py    # reads PORT and RENDER_EXTERNAL_URL from Render
+    healthCheckPath: /api/status
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false                    # Render asks for the value when you create the service
+      - key: INSTRUCTOR_PASSWORD
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.6-flash

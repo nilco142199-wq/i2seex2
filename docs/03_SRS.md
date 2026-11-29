@@ -78,7 +78,7 @@ Specify the behaviour of the **CS302 Interactive Classroom Suite**, a web applic
 ### FR-R Homework deep review
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-R1 | The system shall accept a submission as a .zip or a public GitHub link and review it against the assignment requirements: requirements met/partial/missing, SOLID, design patterns, problems with fixes, scores. | Must |
+| FR-R1 | The system shall accept a submission as a .zip or a public GitHub link together with the assignment (PDF, Word, text or pasted; otherwise the lecturer's requirements) and grade it: points per requirement, grade out of 100, met/partial/missing, SOLID, design patterns, problems with fixes. | Must |
 | FR-R2 | The system shall compare two submissions side by side and measure how similar their code is. | Must |
 | FR-R3 | Every finding shall cite a file (and line) in the submission; findings that cite files not in the submission shall be removed. | Must |
 | FR-R4 | Without an LLM key the system shall show only measured facts and never invent scores. | Must |

@@ -286,8 +286,10 @@ sequenceDiagram
     FE->>R: POST /api/video/qa
     R->>V: ask_video_qa()
 
-    St->>FE: upload homework .zip / GitHub link
-    FE->>R: POST /api/review/upload-zip · POST /api/review/analyze
+    St->>FE: upload the assignment (PDF / Word / text)
+    FE->>R: POST /api/review/assignment → assignment_id
+    St->>FE: upload the solution (.zip / GitHub link)
+    FE->>R: POST /api/review/upload-zip · POST /api/review/analyze (+ assignment_id)
     R->>C: submit_zip() / submit_github() → background review (Gemini + evidence check)
     I->>FE: compare two students
     FE->>R: GET /api/review/compare

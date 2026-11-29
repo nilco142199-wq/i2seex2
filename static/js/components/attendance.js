@@ -1150,7 +1150,8 @@ class AttendanceComponent {
 
   /** Online spreadsheet: a live CSV link that Google Sheets / Excel keep in sync. */
   renderLiveSheetPanel() {
-    const url = `${QREngine.publicOrigin()}/api/attendance/export.csv`;
+    const key = (typeof Auth !== 'undefined' && Auth.exportKey) ? `?key=${Auth.exportKey}` : '';
+    const url = `${QREngine.publicOrigin()}/api/attendance/export.csv${key}`;
     const formula = `=IMPORTDATA("${url}")`;
     const isPublic = window.SERVER_MODE === 'tunnel';
     return `

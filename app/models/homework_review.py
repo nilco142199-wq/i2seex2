@@ -24,6 +24,7 @@ class HomeworkSubmission:
         self.fingerprint = fingerprint          # for comparing submissions with each other
         self.file_fingerprints = file_fingerprints
         self.uploaded_at = time.strftime("%d/%m %H:%M")
+        self.started = time.time()
         self.status = "processing"
         self.stage = "Reading the code…"
         self.error: Optional[str] = None
@@ -31,6 +32,9 @@ class HomeworkSubmission:
         self.ai_model: Optional[str] = None
         self.omitted_files: List[str] = []      # too long to send to the model
         self.removed_claims = 0                 # LLM findings dropped because their file does not exist
+        self.assignment_label = "Lecturer's requirements"   # what the grade is based on
+        self.assignment_kind = "default"        # "default" | "pdf" | "text"
+        self.owner_device: Optional[str] = None  # browser that uploaded it (students see only their own)
 
     @property
     def overall_score(self) -> Optional[int]:
@@ -45,10 +49,13 @@ class HomeworkSubmission:
             "uploaded_at": self.uploaded_at,
             "status": self.status,
             "stage": self.stage,
+            "elapsed": int(time.time() - self.started) if self.status == "processing" else None,
             "error": self.error,
             "overall_score": self.overall_score,
             "reviewed": self.review is not None,
             "metrics": self.metrics,
+            "assignment_label": self.assignment_label,
+            "assignment_kind": self.assignment_kind,
         }
 
     def to_dict(self) -> Dict[str, Any]:

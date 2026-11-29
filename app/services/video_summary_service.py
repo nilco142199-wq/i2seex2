@@ -77,7 +77,11 @@ class VideoSummaryService:
             lecture.gemini_file_uri = info["uri"]
             lecture.mime_type = info.get("mimeType", lecture.mime_type)
             lecture.stage = "Gemini is watching the lecture and writing the summary…"
-            result = self._gemini.summarize_lecture(info, title, topic, language)
+            result = self._gemini.summarize_lecture(
+                info, title, topic, language,
+                on_status=lambda msg: (setattr(lecture, "stage", msg.replace(
+                    "Gemini is working", "Gemini is watching the lecture and writing the summary")),
+                    print(f"  🎥 Video: {lecture.stage}", flush=True)))
             self._apply_summary(lecture, result, title)
             lecture.ai_model = f"Google Gemini ({self._gemini.last_model_used})"
             lecture.status, lecture.stage = "completed", ""

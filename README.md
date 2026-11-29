@@ -289,7 +289,7 @@ python3 -m unittest discover tests -v
 
 Expected ending:
 ```
-Ran 39 tests in 0.0XXs
+Ran 49 tests in 0.0XXs
 
 OK
 ```
@@ -421,6 +421,39 @@ def haversine_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> fl
 
 ---
 
+## ☁️ Put it online for free (Render)
+
+The app can run on [Render](https://render.com)'s free plan, so there is a fixed address (e.g. `https://cs302-classroom.onrender.com`) and nothing has to run on your laptop. Everything needed is in the repo: [`render.yaml`](render.yaml), [`requirements.txt`](requirements.txt) (empty – standard library only).
+
+### One-time setup (about 10 minutes)
+1. Push the project to GitHub (`git push`).
+2. Sign up at **https://render.com** with your GitHub account.
+3. **New → Blueprint** → choose this repository → Render reads `render.yaml`.
+4. Render asks for two secret values – type them there (they are never stored in git):
+   - `GEMINI_API_KEY` – the same key as in your `.env`
+   - `INSTRUCTOR_PASSWORD` – a password you choose for Instructor mode
+5. **Apply**. After 1–2 minutes the service is live; the address is shown at the top of the service page.
+
+Every `git push` deploys the new version automatically.
+
+### Lecturer password
+On the internet anyone could choose Instructor mode, so when `INSTRUCTOR_PASSWORD` is set:
+- Instructor mode asks for the password once per browser (cookie for 12 hours, `HttpOnly`, `Secure`).
+- Lecturer-only actions are refused by the server without it: start/end session, the live QR code, approvals, manual attendance, head count, poll creation, resolving comments, homework requirements, comparing students, the attendance CSV.
+- Students need no password. In Homework review each student gets back only their own submissions.
+- The Google Sheets link contains a secret `?key=…` (IMPORTDATA cannot log in).
+- 5 wrong passwords from one address → 10 minutes wait.
+
+Without `INSTRUCTOR_PASSWORD` (on your own computer) nothing changes.
+
+### Free-plan limits – good to know
+- **Sleeps after 15 minutes without visitors**; the next visit takes about a minute to wake it. Open the site a minute before class.
+- **Data is kept in memory** and is erased when the service sleeps or redeploys (attendance, comments, polls, homework, videos). **Export the attendance (CSV / Google Sheets link) at the end of each class.**
+- 512 MB memory: keep lecture videos short (a few hundred MB at most).
+- Check-in, camera and location work (Render gives HTTPS).
+
+---
+
 ## 🎥 Class Video Upload & AI Summarization
 
 A recorded lecture (`.mp4`, `.webm`, `.mov`, also audio files) is **really sent to an LLM – Google Gemini** – which watches *and* listens to the whole recording and returns the summary. Code: [`gemini_client.py`](app/services/gemini_client.py), [`video_summary_service.py`](app/services/video_summary_service.py).
@@ -445,6 +478,10 @@ Optional: `GEMINI_MODEL=...` picks a model (default: the newest Flash model; if 
 > ✅ **Verified with the real Gemini API (25/11/2026).** A test lecture with 8 slides on the Observer pattern (`observer_lecture.mp4`, 1:48 min, no audio) was uploaded and Gemini returned an accurate summary: the WeatherStation coupling problem, Subject/Observer one-to-many, the `attach`/`notify` code example, Open/Closed vs. memory leaks, and Homework 3 – all taken from the slides, nothing invented. To try it yourself, record a minute on your phone or use any lecture MP4.
 
 ### Reliability
+- **Not finishing? Run `python3 tools/check_gemini.py`.** It lists the Flash models your key can use, sends each a tiny request and prints how long it took and what Google answered (the key is never printed). It ends with the model to put in `.env` as `GEMINI_MODEL=...`.
+- **Which models:** the server asks Google which Flash models the key has (stable before preview, newest first) instead of guessing names, and prints them at the first request. Thinking is kept short (`thinkingBudget`) so answers come faster.
+- **Failed models are skipped for a while:** a model that did not answer is skipped for 10 minutes, one out of quota for 5 minutes, one that does not exist for 24 hours – the next request goes straight to a model that works.
+- **Time limits:** each attempt gets up to 150 s, then the next model is tried; the whole job stops after 5 minutes (7 for long videos) with a clear message. The page shows a timer and what is happening, and the terminal prints one line per attempt (`· Gemini <model>: HTTP <code> after <n> s`).
 - **Google overloaded (503 "high demand"), 429, 500:** each model is retried after 4 s and 10 s, then the next model is used (5 models), then the whole list once more. Only if everything is busy does the page show *"Gemini servers are overloaded – upload again in a few minutes"*.
 - **Model retired (404):** the next model is used automatically.
 - **macOS "CERTIFICATE_VERIFY_FAILED":** Python from python.org has no root certificates; the client then uses `certifi` or the Mac's own `/etc/ssl/cert.pem`. Certificate checking is **never** switched off.
@@ -482,9 +519,13 @@ Browser ──(file, streamed)──► server.py  POST /api/video/upload-file  
 
 ---
 
-## 🔍 Homework Deep Review (real, with comparison between students)
+## 🔍 Homework Grading & Deep Review (real, with comparison between students)
 
-Students (from their phone, in Student Mode) or the lecturer upload homework as a **.zip** or a **public GitHub link**. Code: [`code_analysis.py`](app/services/code_analysis.py), [`code_review_service.py`](app/services/code_review_service.py), [`review.js`](static/js/components/review.js).
+The student (from the phone, in Student Mode) or the lecturer uploads **two things**:
+1. **The assignment** – PDF, Word (.docx) or text file, or pasted text (or "Lecturer's" to use the requirements the lecturer set).
+2. **The solution** – a **.zip** of the project or a **public GitHub link**.
+
+Gemini then **grades the solution against that assignment**: points per requirement (it uses the assignment's own points if it has them), the grade out of 100 as the sum of those points, and a short explanation of the grade. A PDF is sent to Gemini as a document, so tables and figures in it are read too. Code: [`code_analysis.py`](app/services/code_analysis.py), [`code_review_service.py`](app/services/code_review_service.py), [`review.js`](static/js/components/review.js).
 
 ```
 .zip / GitHub link ─► CodeBundle (read in memory, safely) ─► real metrics: files, lines, classes, functions, tests, README
@@ -496,13 +537,15 @@ Students (from their phone, in Student Mode) or the lecturer upload homework as 
 | What you get | Where it comes from |
 |---|---|
 | Files, lines of code, classes, functions, test files, README | **Counted** from the files (always real, also without a key) |
-| Requirements met / partial / missing, SOLID, design patterns, what to fix, strengths, scores | **Gemini**, each with `file:line` evidence |
-| "N AI findings removed – they pointed to files that do not exist" | The check in `CodeReviewService.validate_review()` |
+| Grade out of 100 = sum of points per requirement (points can't exceed what the requirement is worth) | **Gemini** gives points per requirement; the server adds them up |
+| Requirements met / partial / missing, SOLID, design patterns, what to fix, strengths | **Gemini**, each with `file:line` evidence |
+| "N AI findings removed – they pointed to files that do not exist"; a requirement whose only evidence is a missing file gets 0 points | The check in `CodeReviewService.validate_review()` |
 | Similar code between students (% and matching files) | **Measured**: 5-token windows of the code, comments removed and names replaced, so renaming variables does not hide copying |
 | AI paragraph comparing two students | Gemini, using only the two reviews |
 
 - **No invented data:** the tab starts empty. Without `GEMINI_API_KEY` only the measured facts and similarity are shown – no scores.
-- **Requirements:** the review is made against the text in *Reviewed against*. It starts with the Ex2 requirements; the lecturer clicks **Edit** (only on the instructor computer) and pastes the real assignment.
+- **Lecturer's requirements:** used when the student chooses "Lecturer's" in step 1. They start with the Ex2 requirements; the lecturer clicks **Edit** (only on the instructor computer) to change them.
+- **Try it:** `Claude outputs/assignment_shapes.pdf` (an exercise worth 100 points) + `homework_test_dana.zip`.
 - **Privacy:** a student sees only the submissions uploaded from their own phone; the lecturer sees everyone, the similarity list and the comparison.
 - **Safety:** zips are read in memory (nothing extracted to disk), `../` paths, binaries, `node_modules`, `.git`, `venv` are skipped, max 30 MB / 600 files; GitHub links go only to `github.com` (public repos); uploads from phones are limited (3 per phone per hour, at most 3 reviews at once).
 - **Similarity is a hint, not proof** – shared starter code also counts. Check the matching files before deciding anything.
@@ -534,10 +577,12 @@ Students (from their phone, in Student Mode) or the lecturer upload homework as 
 ├── docs/                          # Design documents: tools report, SoW, SRS, use cases, components,
 │                                  #   class & sequence diagrams (Mermaid), testing strategy, conclusion
 ├── tools/build_css.mjs            # Rebuilds static/css/tailwind.css (Tailwind v4, run with Node)
+├── render.yaml                    # Render deployment (free web service)
+├── requirements.txt               # empty – standard library only
 ├── server.py                      # Multi-threaded zero-dependency HTTP(S) server (--https, --host, --tunnel)
 ├── certs/                         # Auto-generated self-signed HTTPS certificate (git-ignored)
 ├── tests/
-│   ├── test_app.py                # 39 unit tests (models, QR, 1 location test, one-phone lock, head count, CSV, concurrency, API, Gemini pipeline, homework review)
+│   ├── test_app.py                # 49 unit tests (models, QR, 1 location test, one-phone lock, head count, CSV, concurrency, API, Gemini pipeline, homework review)
 │   ├── load_test.py               # 150-300 simultaneous students over HTTP
 │   └── fake_gemini.py             # Local stand-in for the Gemini API (tests run without a key)
 ├── app/
@@ -594,8 +639,10 @@ Students (from their phone, in Student Mode) or the lecturer upload homework as 
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/api/review/upload-zip` | Homework .zip (raw body, headers `X-Student-Name`, `X-Filename`, `X-Review-Language`) → starts the review |
-| `POST` | `/api/review/analyze` | `{repo_url, student_name, language}` – public GitHub repository → starts the review |
+| `POST` | `/api/review/assignment` | The assignment document (raw body: PDF / .docx / .txt, header `X-Filename`) → `assignment_id` |
+| `POST` | `/api/review/assignment-text` | `{text}` – pasted assignment → `assignment_id` |
+| `POST` | `/api/review/upload-zip` | Homework .zip (raw body, headers `X-Student-Name`, `X-Filename`, `X-Review-Language`, optional `X-Assignment-Id`) → starts the grading |
+| `POST` | `/api/review/analyze` | `{repo_url, student_name, language, assignment_id?}` – public GitHub repository → starts the grading |
 | `GET` | `/api/review` | Submissions, requirements, Gemini status, similar pairs |
 | `GET` | `/api/review/compare?id_a=&id_b=` | Side by side + similarity % + matching files (+ AI paragraph) |
 | `POST` | `/api/review/requirements` | `{text}` – assignment requirements (instructor computer only) |

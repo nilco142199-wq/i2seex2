@@ -126,16 +126,20 @@ class ApiRouter:
             return 200, {"video": video}
 
         elif path == "/api/review":
-            return 200, {"submissions": self._review_service.get_all_reviews(),
+            # Lecturer: everyone + similarity. Student (when a lecturer password is set): only own uploads.
+            lecturer = client.get("is_instructor", True)
+            owner = None if lecturer else client.get("device_cookie")
+            return 200, {"submissions": self._review_service.get_all_reviews(owner_device=owner),
                          "llm": self._review_service.llm_status(),
                          "requirements": self._review_service.get_requirements(),
-                         "similar_pairs": self._review_service.similarity_overview()}
+                         "similar_pairs": self._review_service.similarity_overview() if lecturer else []}
 
         elif path == "/api/review/detail":
             sub_id = query.get("id", [None])[0]
             if not sub_id:
                 return 400, {"error": "Missing 'id' query parameter."}
-            detail = self._review_service.get_review_by_id(sub_id)
+            detail = self._review_service.get_review_by_id(
+                sub_id, owner_device=None if client.get("is_instructor", True) else client.get("device_cookie"))
             if not detail:
                 return 404, {"error": f"Submission {sub_id} not found."}
             return 200, {"submission": detail}
@@ -301,7 +305,13 @@ class ApiRouter:
         # Homework Review Routes
         elif path == "/api/review/analyze":
             res = self._review_service.submit_github(data.get("repo_url", ""), data.get("student_name", ""),
-                                                     language=data.get("language", "en"))
+                                                     language=data.get("language", "en"),
+                                                     assignment_id=data.get("assignment_id") or None,
+                                                     owner_device=client.get("device_cookie"))
+            return (201, res) if res.get("success") else (400, res)
+
+        elif path == "/api/review/assignment-text":
+            res = self._review_service.add_assignment_text(data.get("text", ""))
             return (201, res) if res.get("success") else (400, res)
 
         elif path == "/api/review/requirements":

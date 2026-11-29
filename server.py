@@ -60,6 +60,94 @@ class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
         super().handle_error(request, client_address)
 
 
+class InstructorAuth:
+    """
+    Lecturer password for a server that is on the internet (e.g. Render).
+
+    * Set the environment variable INSTRUCTOR_PASSWORD → every lecturer-only action needs a login.
+      The browser gets an HttpOnly cookie (12 h). The password is never stored in the code or in git.
+    * Not set (running on your own computer) → nothing changes: everything works as before.
+    """
+    COOKIE = "cs302_instructor"
+    MAX_AGE = 12 * 3600
+    # Lecturer-only API routes. Everything else is used by students too.
+    PROTECTED_POST = {
+        "/api/session/create", "/api/session/start", "/api/session/end", "/api/session/location",
+        "/api/attendance/approve", "/api/attendance/headcount", "/api/attendance/checkin",
+        "/api/attendance/toggle", "/api/attendance/photo-scan", "/api/feedback/resolve",
+        "/api/poll/toggle", "/api/poll/create", "/api/summary/regenerate", "/api/review/requirements",
+    }
+    PROTECTED_GET = {"/api/session/qr", "/api/review/compare", "/api/attendance/export.csv"}
+    _failed = {}          # ip -> [timestamps] of wrong passwords
+    _lock = threading.Lock()
+
+    @staticmethod
+    def password() -> str:
+        return os.environ.get("INSTRUCTOR_PASSWORD", "")
+
+    @classmethod
+    def enabled(cls) -> bool:
+        return bool(cls.password())
+
+    @classmethod
+    def _token(cls, purpose: str) -> str:
+        import hashlib
+        import hmac
+        return hmac.new(cls.password().encode("utf-8"), f"cs302:{purpose}".encode(), hashlib.sha256).hexdigest()
+
+    @classmethod
+    def session_token(cls) -> str:
+        return cls._token("instructor-session-v1")
+
+    @classmethod
+    def export_key(cls) -> str:
+        """Secret part of the Google Sheets link (IMPORTDATA cannot log in)."""
+        return cls._token("attendance-export-v1")[:32]
+
+    @classmethod
+    def is_instructor(cls, handler) -> bool:
+        import hmac
+        import re as _re
+        if not cls.enabled():
+            return handler._is_local_request()      # old behaviour on your own computer
+        m = _re.search(rf"(?:^|;\s*){cls.COOKIE}=([0-9a-f]{{64}})", handler.headers.get("Cookie", ""))
+        return bool(m) and hmac.compare_digest(m.group(1), cls.session_token())
+
+    @classmethod
+    def allowed(cls, handler, method: str, route: str) -> bool:
+        """May this request run? Students never reach lecturer-only routes when a password is set."""
+        if not cls.enabled():
+            return True
+        protected = cls.PROTECTED_POST if method == "POST" else cls.PROTECTED_GET
+        if route not in protected:
+            return True
+        if cls.is_instructor(handler):
+            return True
+        if route == "/api/attendance/export.csv":     # Google Sheets link carries ?key=
+            import hmac
+            from urllib.parse import parse_qs, urlparse
+            key = (parse_qs(urlparse(handler.path).query).get("key") or [""])[0]
+            return hmac.compare_digest(key, cls.export_key())
+        return False
+
+    @classmethod
+    def check_password(cls, handler, given: str):
+        """(ok, error). At most 5 wrong passwords per address per 10 minutes."""
+        import hmac
+        import time
+        ip, now = handler._client_ip(), time.time()
+        with cls._lock:
+            recent = [t for t in cls._failed.get(ip, []) if now - t < 600]
+            cls._failed[ip] = recent
+            if len(recent) >= 5:
+                return False, "Too many wrong passwords. Wait 10 minutes and try again."
+            if cls.enabled() and hmac.compare_digest((given or "").encode("utf-8"), cls.password().encode("utf-8")):
+                cls._failed.pop(ip, None)
+                return True, None
+            recent.append(now)
+        return False, "Wrong password."
+
+
 class UploadLimiter:
     """
     Limits lecture uploads from phones / the public link (the instructor's own computer is not limited):
@@ -69,6 +157,7 @@ class UploadLimiter:
     """
     PER_DEVICE = 3
     PER_IP = 20
+    PER_DEVICE_BY_KIND = {"assignment": 10}   # an assignment document is small and may be re-uploaded
     MAX_PROCESSING = 3
     WINDOW = 3600  # seconds
     _log = {}      # key -> [timestamps]
@@ -85,11 +174,11 @@ class UploadLimiter:
         """Returns None if the upload may start (and records it), otherwise a readable reason.
         kind = "video" (lecture recordings) or "homework" (homework reviews) – counted separately."""
         import time
-        if handler._is_local_request():
+        if InstructorAuth.is_instructor(handler):
             return None
         try:
             items = (handler.router._video_service.get_all_videos() if kind == "video"
-                     else handler.router._review_service.get_all_reviews())
+                     else handler.router._review_service.get_all_reviews() if kind == "homework" else [])
             busy = sum(1 for v in items if v.get("status") == "processing")
         except Exception:
             busy = 0
@@ -99,9 +188,10 @@ class UploadLimiter:
         now = time.time()
         with cls._lock:
             dev_key, ip_key = f"{kind}:dev:" + handler._device_cookie(), f"{kind}:ip:" + handler._client_ip()
-            if len(cls._recent(dev_key, now)) >= cls.PER_DEVICE:
-                what = "recordings" if kind == "video" else "homework uploads"
-                return f"Upload limit reached: {cls.PER_DEVICE} {what} per hour from each phone. Try again later."
+            per_device = cls.PER_DEVICE_BY_KIND.get(kind, cls.PER_DEVICE)
+            if len(cls._recent(dev_key, now)) >= per_device:
+                what = {"video": "recordings", "homework": "homework uploads"}.get(kind, "assignment uploads")
+                return f"Upload limit reached: {per_device} {what} per hour from each phone. Try again later."
             if len(cls._recent(ip_key, now)) >= cls.PER_IP:
                 return "Too many uploads from this network in the last hour. Try again later."
             cls._log[dev_key].append(now)
@@ -123,13 +213,14 @@ class ClassroomRequestHandler(BaseHTTPRequestHandler):
 
     def _is_local_request(self) -> bool:
         """True only for a browser on this computer (localhost), not via the tunnel or the Wi-Fi."""
-        if any(self.headers.get(h) for h in ("CF-Connecting-IP", "X-Forwarded-For", "X-Real-IP")):
+        if os.environ.get("RENDER") or any(self.headers.get(h) for h in ("CF-Connecting-IP", "True-Client-IP",
+                                                                            "X-Forwarded-For", "X-Real-IP")):
             return False
         return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
     def _client_ip(self) -> str:
         """Real client address (Cloudflare tunnel / proxies put it in a header)."""
-        for header in ("CF-Connecting-IP", "X-Forwarded-For", "X-Real-IP"):
+        for header in ("CF-Connecting-IP", "True-Client-IP", "X-Forwarded-For", "X-Real-IP"):
             value = self.headers.get(header)
             if value:
                 return value.split(",")[0].strip()
@@ -150,6 +241,7 @@ class ClassroomRequestHandler(BaseHTTPRequestHandler):
 
     def handle_one_request(self):
         self._device_id, self._device_is_new = None, False  # per request (keep-alive safe)
+        self._extra_cookie = None
         super().handle_one_request()
 
     def end_headers(self):
@@ -160,6 +252,9 @@ class ClassroomRequestHandler(BaseHTTPRequestHandler):
                 self.send_header("Set-Cookie", f"{self.DEVICE_COOKIE}={self._device_id}; Path=/; "
                                                f"Max-Age=31536000; SameSite=Lax")
                 self._device_is_new = False
+        if getattr(self, "_extra_cookie", None):
+            self.send_header("Set-Cookie", self._extra_cookie)
+            self._extra_cookie = None
         # Explicitly allow camera + location for this site (never blocked by the server)
         self.send_header("Permissions-Policy", "geolocation=(self), camera=(self)")
         super().end_headers()
@@ -263,6 +358,42 @@ class ClassroomRequestHandler(BaseHTTPRequestHandler):
         return self._json_reply(200, {"success": True, "video": video})
 
     MAX_HOMEWORK_ZIP = 30 * 1024 * 1024
+    MAX_ASSIGNMENT_FILE = 15 * 1024 * 1024
+
+    def _read_raw_body(self, limit: int, too_big: str):
+        """Reads a raw upload body. Returns (bytes, None) or (None, (status, error_payload))."""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if length <= 0:
+            return None, (400, {"success": False, "error": "No file received."})
+        if length > limit:
+            return None, (413, {"success": False, "error": too_big})
+        data = b""
+        try:
+            while len(data) < length:
+                chunk = self.rfile.read(min(1024 * 1024, length - len(data)))
+                if not chunk:
+                    break
+                data += chunk
+        except (ConnectionError, TimeoutError, OSError):
+            pass
+        if len(data) != length:
+            return None, (400, {"success": False, "error": "The upload was interrupted – try again."})
+        return data, None
+
+    def _receive_assignment_file(self):
+        """POST /api/review/assignment – the assignment document (PDF / .docx / .txt) as the raw body."""
+        from urllib.parse import unquote
+        refusal = UploadLimiter.check(self, "assignment")
+        if refusal:
+            return self._json_reply(429, {"success": False, "error": refusal})
+        data, err = self._read_raw_body(self.MAX_ASSIGNMENT_FILE, "The assignment file is larger than 15 MB.")
+        if err:
+            return self._json_reply(*err)
+        res = self.router._review_service.add_assignment_file(data, unquote(self.headers.get("X-Filename", "assignment"))[:200])
+        return self._json_reply(201 if res.get("success") else 400, res)
 
     def _receive_homework_zip(self):
         """POST /api/review/upload-zip – raw .zip bytes in the body; X-Student-Name / X-Filename headers."""
@@ -293,22 +424,53 @@ class ClassroomRequestHandler(BaseHTTPRequestHandler):
         res = self.router._review_service.submit_zip(
             data, unquote(self.headers.get("X-Filename", "homework.zip"))[:200],
             unquote(self.headers.get("X-Student-Name", "")),
-            language=self.headers.get("X-Review-Language", "en"))
+            language=self.headers.get("X-Review-Language", "en"),
+            assignment_id=(self.headers.get("X-Assignment-Id") or "")[:40] or None,
+            owner_device=self._device_cookie())
         return self._json_reply(201 if res.get("success") else 400, res)
+
+    def _set_instructor_cookie(self, value: str, max_age: int):
+        secure = "; Secure" if (self.headers.get("X-Forwarded-Proto") == "https" or self.server_mode in ("https",)
+                                or os.environ.get("RENDER")) else ""
+        self._extra_cookie = (f"{InstructorAuth.COOKIE}={value}; Path=/; Max-Age={max_age}; "
+                              f"HttpOnly; SameSite=Lax{secure}")
 
     def _handle_api(self, method: str):
         route = self.path.split("?")[0].rstrip("/")
+        if method == "POST" and route == "/api/instructor/login":
+            try:
+                given = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)) or b"{}").get("password", "")
+            except (ValueError, AttributeError):
+                given = ""
+            if not InstructorAuth.enabled():
+                return self._json_reply(200, {"success": True, "note": "No password is set on this server."})
+            ok, err = InstructorAuth.check_password(self, given)
+            if not ok:
+                return self._json_reply(401, {"success": False, "error": err})
+            self._set_instructor_cookie(InstructorAuth.session_token(), InstructorAuth.MAX_AGE)
+            return self._json_reply(200, {"success": True, "export_key": InstructorAuth.export_key()})
+        if method == "POST" and route == "/api/instructor/logout":
+            self._set_instructor_cookie("", 0)
+            return self._json_reply(200, {"success": True})
+        if not InstructorAuth.allowed(self, method, route):
+            return self._json_reply(401, {"success": False, "auth_required": True,
+                                          "error": "This action needs the lecturer password."})
         if method == "POST" and route == "/api/video/upload-file":
             return self._receive_video_upload()
         if method == "POST" and route == "/api/review/upload-zip":
             return self._receive_homework_zip()
+        if method == "POST" and route == "/api/review/assignment":
+            return self._receive_assignment_file()
+        if method == "POST" and route == "/api/review/assignment-text":
+            refusal = UploadLimiter.check(self, "assignment")
+            if refusal:
+                return self._json_reply(429, {"success": False, "error": refusal})
         if method == "POST" and route == "/api/review/analyze":
             refusal = UploadLimiter.check(self, "homework")      # GitHub link: same limits as a zip
             if refusal:
                 return self._json_reply(429, {"success": False, "error": refusal})
-        if method == "POST" and route == "/api/review/requirements" and not self._is_local_request():
-            return self._json_reply(403, {"success": False, "error": "Only the instructor's computer "
-                                                                     "(http://localhost:8000) can change the requirements."})
+        if method == "POST" and route == "/api/review/requirements" and not InstructorAuth.is_instructor(self):
+            return self._json_reply(403, {"success": False, "error": "Only the lecturer can change the requirements."})
         if self.path.split("?")[0].rstrip("/") == "/api/attendance/export.csv":
             # Live spreadsheet: =IMPORTDATA("<public link>/api/attendance/export.csv") in Google Sheets
             payload = self.router._attendance_service.export_csv().encode("utf-8-sig")  # BOM: Excel shows Hebrew correctly
@@ -322,7 +484,12 @@ class ClassroomRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
             return
         if self.path.split("?")[0].rstrip("/") == "/api/server-info":
-            payload = json.dumps({"lan_origin": self.lan_origin, "mode": self.server_mode}).encode("utf-8")
+            is_inst = InstructorAuth.is_instructor(self)
+            payload = json.dumps({"lan_origin": self.lan_origin, "mode": self.server_mode,
+                                  "instructor_auth": InstructorAuth.enabled(),
+                                  "is_instructor": is_inst,
+                                  "export_key": InstructorAuth.export_key() if (is_inst and InstructorAuth.enabled()) else None
+                                  }).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
@@ -334,7 +501,8 @@ class ClassroomRequestHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(content_length) if content_length > 0 else b""
 
         status_code, response_data = self.router.handle(
-            method, self.path, body, client={"device_cookie": self._device_cookie(), "ip": self._client_ip()})
+            method, self.path, body, client={"device_cookie": self._device_cookie(), "ip": self._client_ip(),
+                                             "is_instructor": InstructorAuth.is_instructor(self) or not InstructorAuth.enabled()})
 
         json_bytes = json.dumps(response_data, indent=2).encode("utf-8")
         self.send_response(status_code)
@@ -538,6 +706,26 @@ def run(host: str = "127.0.0.1", port: int = 8000, use_https: bool = False, use_
     from app.handlers.api_router import ApiRouter as _Router
     _Router.server_network_ips = [lan_ip] + (detect_public_ips() if use_tunnel else [])
 
+    # ---- Cloud hosting (Render and similar): the platform gives PORT and the public https address ----
+    public_url = os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("PUBLIC_URL")
+    if os.environ.get("PORT") and public_url:
+        ClassroomRequestHandler.lan_origin = public_url.rstrip("/")
+        ClassroomRequestHandler.server_mode = "cloud"
+        print("=" * 70)
+        print("🎓 CS302 Interactive Classroom Suite — ONLINE")
+        print(llm_banner())
+        print("🔒 Lecturer password: " + ("ON (INSTRUCTOR_PASSWORD is set)" if InstructorAuth.enabled()
+                                          else "OFF – set INSTRUCTOR_PASSWORD, otherwise anyone can open Instructor mode!"))
+        print(f"   👨‍🏫 Instructor:  {public_url}/?role=instructor")
+        print(f"   👨‍🎓 Student:     {public_url}/?role=student")
+        print("=" * 70, flush=True)
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        httpd.server_close()
+        return
+
     tunnel_proc, tunnel_url = (None, None)
     if use_tunnel:
         import threading
@@ -610,4 +798,7 @@ def parse_args(argv):
 
 if __name__ == "__main__":
     host, port, use_https, use_tunnel = parse_args(sys.argv[1:])
+    if os.environ.get("PORT") and len(sys.argv) == 1:
+        # Cloud platform (Render, Railway, …): listen on every interface on the port it assigns
+        host, port, use_https, use_tunnel = "0.0.0.0", int(os.environ["PORT"]), False, False
     run(host=host, port=port, use_https=use_https, use_tunnel=use_tunnel)

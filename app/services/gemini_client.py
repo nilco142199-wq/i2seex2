@@ -12,8 +12,10 @@ Configuration (environment variables):
   GEMINI_MODEL     – optional, model to try first (default: newest Flash in DEFAULT_MODELS)
   GEMINI_API_BASE  – optional, API address (tests point it at a local fake server)
 """
+import base64
 import json
 import os
+import re
 import ssl
 import time
 import urllib.error
@@ -64,10 +66,13 @@ class GeminiClient:
     retry_delays = (4, 10)                             # seconds between retries of one model
     MAX_FREE_TIER_BYTES = 2 * 1024 ** 3  # Files API: 2 GB per file on the free tier
 
+    DEFAULT_BASE = "https://generativelanguage.googleapis.com"
+
     def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None,
                  model: Optional[str] = None, request_timeout: int = 300):
         self.api_key = (api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
-        self.base_url = (base_url or os.environ.get("GEMINI_API_BASE") or "https://generativelanguage.googleapis.com").rstrip("/")
+        self.base_url = (base_url or os.environ.get("GEMINI_API_BASE") or self.DEFAULT_BASE).rstrip("/")
+        self.discover = self.base_url == self.DEFAULT_BASE   # ask Google which models exist (tests use a fixed list)
         preferred = model or os.environ.get("GEMINI_MODEL")
         self.models: List[str] = list(dict.fromkeys(([preferred] if preferred else []) + self.DEFAULT_MODELS))
         self.request_timeout = request_timeout
@@ -90,6 +95,16 @@ class GeminiClient:
             return resp.status, dict(resp.headers), resp.read()
         except urllib.error.HTTPError as e:
             return e.code, dict(e.headers or {}), e.read()
+        except (TimeoutError, OSError) as e:
+            reason = getattr(e, "reason", e)
+            if isinstance(e, urllib.error.URLError) and not isinstance(reason, TimeoutError) \
+                    and "timed out" not in str(reason):
+                # no connection at all (offline, DNS, proxy, firewall) – retrying will not help
+                raise GeminiError(f"Cannot reach the Gemini API ({reason}). Check the internet connection.")
+            if isinstance(e, TimeoutError) or "timed out" in str(e):   # slow answer → treat like "busy", retry
+                return 504, {}, b'{"error": {"message": "Gemini did not answer in time."}}'
+            # connection dropped / reset in the middle → also temporary on Google's side, try again / next model
+            return 503, {}, json.dumps({"error": {"message": f"Connection to Gemini was interrupted ({e})."}}).encode()
         except urllib.error.URLError as e:
             raise GeminiError(f"Cannot reach the Gemini API ({e.reason}). Check the internet connection.")
 
@@ -104,6 +119,43 @@ class GeminiClient:
         if status == 429:
             return f"Gemini quota exceeded (429) – wait a minute or use another key. {msg}".strip()
         return f"Gemini API error {status}: {msg}".strip()
+
+    # ------------------------------------------------------------------ which models does this key have?
+    _discovered: Optional[List[str]] = None
+
+    def available_models(self) -> List[str]:
+        """
+        Asks Google which Flash models this key can use (ListModels) instead of guessing names.
+        Order: the GEMINI_MODEL from .env first, then stable before preview, newest version first.
+        Falls back to DEFAULT_MODELS if the list cannot be read.
+        """
+        if self._discovered is not None:
+            return self._discovered
+        found: List[str] = []
+        try:
+            status, _, raw = self._request("GET", f"{self.base_url}/v1beta/models?pageSize=200", timeout=15)
+            if status == 200:
+                for m in json.loads(raw.decode("utf-8")).get("models", []):
+                    name = m.get("name", "").replace("models/", "")
+                    if ("generateContent" in m.get("supportedGenerationMethods", [])
+                            and name.startswith("gemini-") and "flash" in name
+                            and not any(x in name for x in ("image", "tts", "audio", "live", "embedding", "thinking-exp"))):
+                        found.append(name)
+        except (GeminiError, ValueError):
+            found = []
+
+        def rank(name: str):
+            ver = re.search(r"gemini-(\d+(?:\.\d+)?)", name)
+            v = float(ver.group(1)) if ver else 0.0
+            unstable = any(x in name for x in ("preview", "exp", "latest"))
+            lite = "lite" in name
+            return (unstable, lite, -v, name)
+
+        ordered = sorted(set(found), key=rank)
+        pinned = [m for m in self.models[:1] if os.environ.get("GEMINI_MODEL") and m in (ordered or [m])]
+        self._discovered = list(dict.fromkeys(pinned + ordered)) or list(self.models)
+        print("  🤖 Gemini models for this key: " + ", ".join(self._discovered[:6]), flush=True)
+        return self._discovered
 
     # ------------------------------------------------------------------ Files API
     def upload_file(self, path: str, mime_type: str, display_name: str) -> Dict[str, Any]:
@@ -163,9 +215,33 @@ class GeminiClient:
             info = payload.get("file", payload)
 
     # ------------------------------------------------------------------ generateContent
+    # Models that just failed are skipped for a while (shared by every request of this server):
+    # no answer → 10 min, quota used up → 5 min, model not found → 24 h.
+    _cooldown: Dict[str, float] = {}
+    COOLDOWN_SECONDS = {504: 600, 429: 300, 404: 86400}
+
+    def _cool(self, model: str, status: int) -> None:
+        secs = self.COOLDOWN_SECONDS.get(status)
+        if secs:
+            GeminiClient._cooldown[model] = time.time() + secs
+
+    def _model_order(self) -> List[str]:
+        models = self.available_models() if self.discover else list(self.models)
+        now = time.time()
+        ready = [m for m in models if GeminiClient._cooldown.get(m, 0) <= now]
+        return ready or models          # everything cooling down → try them all anyway
+
+    max_generate_seconds = 300      # whole generate() call, including all retries
+    attempt_timeout = 150           # one request; a model that has not answered by then is skipped
+    thinking_budget = 1024          # newer Gemini models "think" before answering – keep it short (faster)
+
     def generate(self, parts: List[Dict[str, Any]], response_schema: Optional[Dict[str, Any]] = None,
-                 temperature: float = 0.3) -> str:
-        """Calls generateContent, falling back through self.models on 404 (retired model name)."""
+                 temperature: float = 0.3, on_status: Optional[Callable[[str], None]] = None,
+                 max_seconds: Optional[float] = None) -> str:
+        """Calls generateContent, falling back through self.models on 404 (retired model name).
+        on_status(text) is told what is happening (shown on the page); gives up after max_seconds."""
+        say = on_status or (lambda _msg: None)
+        deadline = time.monotonic() + (max_seconds or self.max_generate_seconds)
         body: Dict[str, Any] = {
             "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"temperature": temperature},
@@ -173,26 +249,56 @@ class GeminiClient:
         if response_schema:
             body["generationConfig"]["responseMimeType"] = "application/json"
             body["generationConfig"]["responseSchema"] = response_schema
-        data = json.dumps(body).encode("utf-8")
+        with_thinking = dict(body, generationConfig=dict(body["generationConfig"],
+                                                         thinkingConfig={"thinkingBudget": self.thinking_budget}))
+        plain_data = json.dumps(body).encode("utf-8")
+        thinking_data = json.dumps(with_thinking).encode("utf-8")
+        no_thinking_models = set()     # models that rejected thinkingConfig (400) → sent without it
 
         last_error = "No Gemini model available."
         busy_error = None
         # Google sometimes answers 503 "high demand" / 429 / 500 for a while. Each model is retried
         # with growing pauses, then the next model is tried; then the whole list once more.
         for round_no in range(2):
-            for model in self.models:
+            for model in self._model_order():
                 for attempt, pause in enumerate([0] + list(self.retry_delays)):
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 5:
+                        raise GeminiError("Google's Gemini servers did not answer in time "
+                                          f"({int(max_seconds or self.max_generate_seconds)} s, several models tried). "
+                                          "Please try again in a few minutes."
+                                          + (f" Last answer: {busy_error}" if busy_error else ""))
                     if pause:
-                        time.sleep(pause * (round_no + 1))
+                        wait = min(pause * (round_no + 1), max(0, remaining - 10))
+                        say(f"Google's servers are busy – trying again in {int(wait)} s ({model})…")
+                        time.sleep(wait)
+                    say(f"Gemini is working ({model})…" if attempt == 0 and round_no == 0 and not busy_error
+                        else f"Google is busy – attempt {attempt + 1} with {model}…")
+                    data = plain_data if model in no_thinking_models else thinking_data
+                    t_start = time.monotonic()
                     status, _, raw = self._request("POST", f"{self.base_url}/v1beta/models/{model}:generateContent",
-                                                   data, {"Content-Type": "application/json"})
+                                                   data, {"Content-Type": "application/json"},
+                                                   timeout=max(1, int(min(self.attempt_timeout, deadline - time.monotonic()))))
+                    if status == 400 and b"thinking" in raw.lower() and model not in no_thinking_models:
+                        no_thinking_models.add(model)        # this model has no thinking settings → plain request
+                        status, _, raw = self._request("POST", f"{self.base_url}/v1beta/models/{model}:generateContent",
+                                                       plain_data, {"Content-Type": "application/json"},
+                                                       timeout=max(1, int(min(self.attempt_timeout, deadline - time.monotonic()))))
+                    print(f"  · Gemini {model}: HTTP {status} after {time.monotonic() - t_start:.0f} s", flush=True)
                     if status in self.TRANSIENT_STATUSES:
                         busy_error = self._error_text(status, raw)
-                        continue                      # retry the same model after a pause
+                        print(f"  ⏳ Gemini {model}: {busy_error[:140]}", flush=True)
+                        if status in (504, 429):
+                            self._cool(model, status)
+                            break                     # no answer in time / quota used up → next model
+                        continue                      # busy → retry the same model after a pause
                     break
                 else:
                     continue                          # still busy after all retries → next model
+                if status in (504, 429):
+                    continue                          # timed out / quota → next model
                 if status == 404:
+                    self._cool(model, 404)
                     last_error = f"Model {model} not found"
                     continue
                 if status >= 300:
@@ -243,7 +349,7 @@ class GeminiClient:
         return "Write every text field in the main language spoken in the lecture."
 
     def summarize_lecture(self, file_info: Dict[str, Any], title_hint: str = "", topic_hint: str = "",
-                          language: str = "auto") -> Dict[str, Any]:
+                          language: str = "auto", on_status: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
         prompt = (
             "You are a teaching assistant. Watch and listen to this recorded university lecture and summarise it "
             "for the students and the lecturer. Base everything ONLY on what is actually said and shown in the "
@@ -259,7 +365,8 @@ class GeminiClient:
         text = self.generate([
             {"file_data": {"mime_type": file_info.get("mimeType", "video/mp4"), "file_uri": file_info["uri"]}},
             {"text": prompt},
-        ], response_schema=self.SUMMARY_SCHEMA)
+        ], response_schema=self.SUMMARY_SCHEMA, on_status=on_status,
+            max_seconds=max(self.max_generate_seconds, 420))   # a long lecture takes Gemini longer
         try:
             return json.loads(text)
         except json.JSONDecodeError:
@@ -287,6 +394,7 @@ class GeminiClient:
         "properties": {
             "summary": {"type": "STRING"},
             "overall_score": {"type": "INTEGER"},
+            "grade_explanation": {"type": "STRING"},
             "scores": {"type": "OBJECT", "properties": {
                 "requirements": {"type": "INTEGER"}, "oop_design": {"type": "INTEGER"},
                 "solid": {"type": "INTEGER"}, "code_quality": {"type": "INTEGER"},
@@ -295,8 +403,9 @@ class GeminiClient:
             "requirements": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
                 "requirement": {"type": "STRING"},
                 "status": {"type": "STRING", "enum": ["met", "partial", "missing"]},
+                "points": {"type": "NUMBER"}, "max_points": {"type": "NUMBER"},
                 "evidence": {"type": "ARRAY", "items": _EVIDENCE},
-                "comment": {"type": "STRING"}}, "required": ["requirement", "status", "comment"]}},
+                "comment": {"type": "STRING"}}, "required": ["requirement", "status", "points", "max_points", "comment"]}},
             "solid": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
                 "principle": {"type": "STRING"},
                 "status": {"type": "STRING", "enum": ["pass", "warning", "fail", "not_applicable"]},
@@ -315,13 +424,15 @@ class GeminiClient:
                 "text": {"type": "STRING"}, "evidence": {"type": "ARRAY", "items": _EVIDENCE}},
                 "required": ["text"]}},
         },
-        "required": ["summary", "overall_score", "scores", "requirements", "solid", "design_patterns",
+        "required": ["summary", "overall_score", "grade_explanation", "scores", "requirements", "solid", "design_patterns",
                      "issues", "strengths"],
     }
 
     def review_homework(self, code_text: str, requirements: str, student_name: str = "",
-                        language: str = "en") -> Dict[str, Any]:
-        """Deep review of one submission. code_text = file tree + numbered file contents (CodeBundle)."""
+                        language: str = "en", assignment_pdf: Optional[bytes] = None,
+                        on_status: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
+        """Grades one submission. code_text = file tree + numbered file contents (CodeBundle).
+        The assignment is either text (requirements) or a PDF that Gemini reads itself."""
         lang = "Write every text field in Hebrew." if language == "he" else "Write every text field in English."
         prompt = (
             "HOMEWORK REVIEW. You are a strict but fair teaching assistant in an Object-Oriented Programming and "
@@ -335,12 +446,22 @@ class GeminiClient:
             "4. Report a design pattern only if its structure is really in the code; otherwise return an empty list.\n"
             "5. Scores are 0-100 and must match the findings (missing requirements → low requirements score).\n"
             "6. Issues: the most important 3-10 real problems, each with a concrete fix. Strengths: 2-5.\n"
-            f"7. {lang}\n\n"
-            f"ASSIGNMENT REQUIREMENTS:\n{requirements.strip() or 'General OOP homework: correct, well-designed, tested and documented code.'}\n\n"
+            "7. GRADE: split the assignment into its requirements. If the assignment gives points or percentages, use "
+            "exactly those as max_points; otherwise share 100 points sensibly. points = what the submission earns for "
+            "that requirement (missing → 0). overall_score = the sum of points scaled to 0-100. grade_explanation = "
+            "two or three sentences: why this grade and what would raise it most – do not write the total as a number.\n"
+            f"8. {lang}\n\n"
+            + ("ASSIGNMENT REQUIREMENTS: the assignment is the attached PDF document. Read all of it.\n\n"
+               if assignment_pdf else
+               f"ASSIGNMENT REQUIREMENTS:\n{requirements.strip() or 'General OOP homework: correct, well-designed, tested and documented code.'}\n\n")
             + (f"STUDENT: {student_name}\n\n" if student_name else "")
             + "SUBMISSION:\n" + code_text
         )
-        text = self.generate([{"text": prompt}], response_schema=self.REVIEW_SCHEMA, temperature=0.2)
+        parts: List[Dict[str, Any]] = [{"text": prompt}]
+        if assignment_pdf:
+            parts.append({"inline_data": {"mime_type": "application/pdf",
+                                          "data": base64.b64encode(assignment_pdf).decode("ascii")}})
+        text = self.generate(parts, response_schema=self.REVIEW_SCHEMA, temperature=0.2, on_status=on_status)
         try:
             return json.loads(text)
         except json.JSONDecodeError:
