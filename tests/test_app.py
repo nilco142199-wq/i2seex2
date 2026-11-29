@@ -149,7 +149,7 @@ class TestServicesAndRouter(unittest.TestCase):
         # 1. Test GET /api/video/list
         code, body = self.router.handle("GET", "/api/video/list", b"")
         self.assertEqual(code, 200)
-        self.assertGreaterEqual(len(body["videos"]), 2)
+        self.assertFalse(any(v["video_id"] in ("vid-101", "vid-102") for v in body["videos"]))  # no demo examples
 
         # 2. Test POST /api/video/upload
         upload_payload = json.dumps({

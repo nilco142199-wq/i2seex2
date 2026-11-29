@@ -315,6 +315,7 @@ class SummaryComponent {
             <h4 class="font-bold text-slate-800 text-xs uppercase tracking-wider">Processed Lecture Library (${this.videos.length})</h4>
             <span class="text-xs text-slate-400">Select a video to view AI synthesis & chapters</span>
           </div>
+          ${this.videos.length ? '' : '<p class="text-sm text-slate-500 py-4 text-center">No recordings yet. Upload a lecture above – Gemini will summarise it.</p>'}
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
             ${this.videos.map(v => `
               <div data-id="${v.video_id}" class="btn-select-video cursor-pointer p-4 rounded-xl border transition ${

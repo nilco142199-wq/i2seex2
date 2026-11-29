@@ -24,7 +24,7 @@ class VideoSummaryService:
         self._videos: Dict[str, VideoLecture] = {}
         self._gemini = gemini or GeminiClient()
         self._lock = threading.Lock()
-        self._seed_default_videos()
+        # The library starts empty: only recordings that were really uploaded are shown (no demo examples).
 
     # ------------------------------------------------------------------ real LLM pipeline
     def llm_status(self) -> Dict[str, Any]:
