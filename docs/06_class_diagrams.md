@@ -285,10 +285,6 @@ classDiagram
         +toggle_poll_state() dict
         +create_new_poll(question, options) dict
     }
-    class MLSummaryService {
-        +get_summary() dict
-        +generate_custom_summary(topic, duration) dict
-    }
     class VideoSummaryService {
         -Dict~str,VideoLecture~ _videos
         +get_all_videos() List
@@ -329,7 +325,6 @@ classDiagram
         -AttendanceService _attendance_service
         -FeedbackService _feedback_service
         -PollService _poll_service
-        -MLSummaryService _ml_service
         -VideoSummaryService _video_service
         -CodeReviewService _review_service
         +handle(method, path, body, client) tuple
@@ -349,13 +344,11 @@ classDiagram
     ApiRouter --> AttendanceService
     ApiRouter --> FeedbackService
     ApiRouter --> PollService
-    ApiRouter --> MLSummaryService
     ApiRouter --> VideoSummaryService
     ApiRouter --> CodeReviewService
     AttendanceService --> DataStore
     FeedbackService --> DataStore
     PollService --> DataStore
-    MLSummaryService --> DataStore
     CodeReviewService --> DataStore
     VideoSummaryService --> GeminiClient
     CodeReviewService --> GeminiClient

@@ -8,7 +8,7 @@ A single web application, started with one command (`python3 server.py --tunnel`
 | 1. Attendance (main) | Rotating HMAC QR + 500 m geofence around Ariel University; one phone per student; Wi-Fi and instructor-approval fallbacks; live roster; photo head count; CSV + live Google Sheets link |
 | 2. Comments & suggestions | Live, by category, anonymous option, upvote, resolve |
 | 3. Polls | Created in seconds, one vote per student, live results |
-| 4. Video ML summary | Upload → **Google Gemini** summary, clickable chapters, takeaways, action items, Q&A *(demo mode without an API key)* |
+| 4. Video ML summary | Upload → **Google Gemini** summary, clickable chapters, takeaways, action items, Q&A *(switched off without an API key – never simulated)* |
 | 5. Homework deep review | .zip / GitHub → **Gemini** review against the requirements, every finding with file:line, invented findings removed; measured code similarity + side-by-side comparison |
 
 ## 9.2 Measured results

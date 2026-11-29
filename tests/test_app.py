@@ -20,7 +20,6 @@ from app.repositories.datastore import DataStore
 from app.services.attendance_service import AttendanceService
 from app.services.feedback_service import FeedbackService
 from app.services.poll_service import PollService
-from app.services.ml_summary_service import MLSummaryService
 from app.services.code_review_service import CodeReviewService
 from app.handlers.api_router import ApiRouter
 
@@ -119,10 +118,25 @@ class TestServicesAndRouter(unittest.TestCase):
         self.assertGreaterEqual(summary["total_enrolled"], 10)
         self.assertIn("attendance_rate", summary)
 
-    def test_photo_scan_simulation(self):
-        res = self.attendance_service.simulate_photo_attendance(6)
-        self.assertTrue(res["success"])
-        self.assertEqual(res["biometric_matches"], 6)
+    def test_nothing_invented_on_start(self):
+        """No fake comments, votes, lecture summaries, recordings or e-mail addresses when the app starts."""
+        store = DataStore.__new__(DataStore); store._initialize()          # a fresh store, as after a restart
+        self.assertEqual(store.get_all_comments(), [])
+        self.assertIsNone(store.get_active_poll())
+        self.assertTrue(all(st.email == "" for st in store.get_all_students()))
+        self.assertTrue(all(not st.is_present for st in store.get_all_students()))
+        from app.services.video_summary_service import VideoSummaryService
+        self.assertEqual(VideoSummaryService().get_all_videos(), [])
+
+    def test_fake_features_are_gone(self):
+        """The old simulators (photo 'recognition', invented lecture summary, filename-only upload) no longer exist."""
+        for path in ("/api/attendance/photo-scan", "/api/summary/regenerate"):
+            code, _ = self.router.handle("POST", path, b"{}")
+            self.assertEqual(code, 404, path)
+        code, _ = self.router.handle("GET", "/api/summary", b"")
+        self.assertEqual(code, 404)
+        code, body = self.router.handle("POST", "/api/video/upload", json.dumps({"filename": "x.mp4"}).encode())
+        self.assertEqual(code, 410)
 
     def test_no_invented_homework_reviews(self):
         """The review tab starts empty – nothing is shown that a student did not really upload."""
@@ -146,40 +160,13 @@ class TestServicesAndRouter(unittest.TestCase):
 
 
     def test_video_upload_and_llm_summarization(self):
-        # 1. Test GET /api/video/list
         code, body = self.router.handle("GET", "/api/video/list", b"")
         self.assertEqual(code, 200)
         self.assertFalse(any(v["video_id"] in ("vid-101", "vid-102") for v in body["videos"]))  # no demo examples
-
-        # 2. Test POST /api/video/upload
-        upload_payload = json.dumps({
-            "filename": "CS302_Class_Recording_Polymorphism.mp4",
-            "file_size_mb": 520.5,
-            "title": "Polymorphism and Dynamic Dispatch",
-            "topic": "Polymorphism"
-        }).encode("utf-8")
-        code, body = self.router.handle("POST", "/api/video/upload", upload_payload)
-        self.assertEqual(code, 200)
-        self.assertTrue(body["success"])
-        vid = body["video"]
-        self.assertIn("chapters", vid)
-        self.assertGreater(len(vid["chapters"]), 2)
-        self.assertIn("key_takeaways", vid)
-        self.assertIn("action_items", vid)
-
-        # 3. Test POST /api/video/qa
-        qa_payload = json.dumps({
-            "video_id": vid["video_id"],
-            "question": "When is the homework deadline?"
-        }).encode("utf-8")
-        code, body = self.router.handle("POST", "/api/video/qa", qa_payload)
-        self.assertEqual(code, 200)
-        self.assertTrue(body["success"])
-        self.assertIn("answer", body)
-
-
-class TestLocation(unittest.TestCase):
-    """The ONLY location test: distance from Ariel University decides the check-in (500 m radius)."""
+        # Q&A about a video that does not exist / was not summarised → an error, never an invented answer
+        code, body = self.router.handle("POST", "/api/video/qa", json.dumps({"video_id": "nope", "question": "When?"}).encode())
+        self.assertEqual(code, 400)
+        self.assertFalse(body["success"])
 
     def test_distance_from_required_location(self):
         service = AttendanceService()
@@ -480,15 +467,17 @@ class TestGeminiVideoPipeline(unittest.TestCase):
         finally:
             fake.stop()
 
-    def test_without_api_key_result_is_labelled_simulated(self):
+    def test_without_api_key_nothing_is_simulated(self):
         import os, tempfile
         from app.services.gemini_client import GeminiClient
         from app.services.video_summary_service import VideoSummaryService
         service = VideoSummaryService(gemini=GeminiClient(api_key=""))
         fd, path = tempfile.mkstemp(suffix=".mp4"); os.close(fd)
         video = service.start_video_job(path, "lecture.mp4", 1.0)
-        self.assertTrue(video["simulated"])
-        self.assertIn("DEMO MODE", video["executive_summary"])
+        self.assertFalse(video["success"])                       # refused, no invented summary
+        self.assertIn("GEMINI_API_KEY", video["error"])
+        self.assertFalse(os.path.exists(path))                   # the uploaded file was deleted
+        self.assertEqual(service.get_all_videos(), [])
         self.assertFalse(service.llm_status()["enabled"])
 
     def test_busy_model_is_retried_then_next_model_used(self):

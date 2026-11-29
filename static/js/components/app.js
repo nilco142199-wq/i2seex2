@@ -133,6 +133,8 @@ class App {
   }
 
   renderDashboardSummary() {
+    this.renderDashboardPreviews();
+    this.updateLivePill();
     const container = document.getElementById('dashboard-metrics-summary');
     if (!container) return;
 
@@ -207,6 +209,50 @@ class App {
     `;
   }
 
+  /** "Live session" in the header only while a session is really running. */
+  updateLivePill() {
+    const pill = document.querySelector('.site-header .live-pill');
+    if (!pill) return;
+    const live = !!(this.attendanceComp.session && this.attendanceComp.session.is_active);
+    pill.style.display = live ? '' : 'none';
+  }
+
+  /** Live poll + latest real comments + latest real AI summary. Empty states instead of invented examples. */
+  renderDashboardPreviews() {
+    const box = document.getElementById('dashboard-previews');
+    if (!box) return;
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const poll = this.pollComp.poll;
+    const comments = (this.commentsComp.comments || []).slice(-3).reverse();
+    const videos = (this.summaryComp.videos || []).filter(v => v.status === 'completed');
+    const latest = videos[videos.length - 1];
+    const card = (icon, title, tab, link, body) => `
+      <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2"><span>${icon}</span> ${title}</h3>
+          <button onclick="app.state.setActiveTab('${tab}')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">${link}</button>
+        </div>${body}</div>`;
+    let pollBody = '<p class="text-sm text-slate-500">No poll yet. Create one in the Polls tab – students vote from their phones.</p>';
+    if (poll) {
+      const top = (poll.options || []).slice().sort((a, b) => (b.votes || 0) - (a.votes || 0))[0];
+      pollBody = `<div class="p-4 rounded-xl bg-slate-50 border border-slate-100 text-sm">
+        <span class="font-bold text-slate-800 block mb-1">${esc(poll.question)}</span>
+        <span class="text-slate-500">${poll.total_votes ? `${poll.total_votes} vote${poll.total_votes === 1 ? '' : 's'} · leading: ${esc(top && top.text)}` : 'No votes yet'} · ${poll.is_active ? 'open' : 'closed'}</span></div>`;
+    }
+    const commentsBody = comments.length
+      ? `<ul class="space-y-2">${comments.map(c => `<li class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-700">${esc(c.content)}
+           <span class="block text-[11px] text-slate-400 mt-1">${c.is_anonymous ? 'Anonymous' : esc(c.author_name || '')}</span></li>`).join('')}</ul>`
+      : '<p class="text-sm text-slate-500">No questions or comments yet.</p>';
+    const videoBody = latest
+      ? `<div class="p-4 rounded-xl bg-slate-50 border border-slate-100 text-sm"><span class="font-bold text-slate-800 block mb-1">${latest.title}</span>
+           <span class="text-slate-500 line-clamp-3">${latest.executive_summary}</span></div>`   /* already escaped by SummaryComponent */
+      : '<p class="text-sm text-slate-500">No lecture recording has been summarised yet.</p>';
+    box.innerHTML = card('🗳️', 'Live poll', 'polls', 'Open polls', pollBody)
+      + card('💬', 'Latest questions', 'comments', 'All comments', commentsBody)
+      + card('🎥', 'Latest lecture summary', 'summary', 'Open', videoBody);
+    box.className = 'grid grid-cols-1 lg:grid-cols-3 gap-6';
+  }
+
   /**
    * Background sync, designed for a lecture hall of 100+ phones:
    * - Instructor: every 5 s; roster requests carry a version, so "nothing changed" costs a few bytes.
@@ -229,6 +275,7 @@ class App {
           if (isLecturer || tab === 'polls') jobs.push(this.pollComp.fetchPoll());
           await Promise.all(jobs);
 
+          this.updateLivePill();
           if (tab === 'dashboard' && isLecturer) this.renderDashboardSummary();
           if (tab === 'attendance') this.attendanceComp.onBackgroundRefresh(attendanceChanged);
         } catch (err) {

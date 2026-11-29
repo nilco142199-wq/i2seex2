@@ -18,7 +18,7 @@ One web application (no installation for students – KISS) that a lecturer star
 | 1 ⭐ | **Attendance** – automatic / as simple as possible; lecturer evaluates it (e.g. class photo + automatic count); online/offline spreadsheet | Rotating QR + 500 m GPS geofence (Ariel University) · one phone per student · Wi-Fi & instructor-approval fallbacks · live roster · **📸 photo head count** · **📥 CSV** + **🔗 live Google Sheets link** |
 | 2 | Comments & suggestions, real time / offline | Live feed, categories, anonymous, upvote, resolve |
 | 3 | On-the-spot (KISS) polls | Create in seconds, one vote per student, live results |
-| 4 | ML summary of a class video (Zoom / Meet / Classroom) | **Real LLM (Google Gemini)** watches the recording → summary, clickable chapters, takeaways, action items, Q&A (demo mode without an API key) |
+| 4 | ML summary of a class video (Zoom / Meet / Classroom) | **Real LLM (Google Gemini)** watches the recording → summary, clickable chapters, takeaways, action items, Q&A (needs GEMINI_API_KEY – without an API key) |
 | 5 | Deep LLM homework review incl. comparison to other students | **Real LLM (Google Gemini)** reads the uploaded .zip / GitHub repo → requirements met/missing, SOLID, patterns, problems to fix – every finding cites a real file; **measured code similarity** between students + side-by-side comparison |
 
 ### Out of scope
@@ -289,7 +289,7 @@ python3 -m unittest discover tests -v
 
 Expected ending:
 ```
-Ran 49 tests in 0.0XXs
+Ran 50 tests in 0.0XXs
 
 OK
 ```
@@ -421,6 +421,12 @@ def haversine_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> fl
 
 ---
 
+## ✋ No invented data
+
+Everything on the site comes from real use. On start: the class list (104 real names, everyone absent, no invented e-mails), the session is **closed** until the lecturer presses *Start Session*, and comments, polls, lecture summaries and homework reviews are **empty**. There are no demo examples, simulators or random numbers: without `GEMINI_API_KEY` the AI features are switched off with a clear message instead of producing text. Tested by `test_nothing_invented_on_start` and `test_fake_features_are_gone`.
+
+---
+
 ## ☁️ Put it online for free (Render)
 
 The app can run on [Render](https://render.com)'s free plan, so there is a fixed address (e.g. `https://cs302-classroom.onrender.com`) and nothing has to run on your laptop. Everything needed is in the repo: [`render.yaml`](render.yaml), [`requirements.txt`](requirements.txt) (empty – standard library only).
@@ -471,7 +477,7 @@ A recorded lecture (`.mp4`, `.webm`, `.mov`, also audio files) is **really sent 
    $env:GEMINI_API_KEY="paste-your-key"
    python server.py --tunnel
    ```
-3. The terminal prints `🤖 Video summaries: REAL – Google Gemini`. Without a key it prints `⚪ Video summaries: DEMO MODE`, and the page shows a grey *Demo mode* pill – demo results are clearly labelled **DEMO** and are never presented as a real summary.
+3. The terminal prints `🤖 Video summaries: REAL – Google Gemini`. Without a key it prints `⚠️ AI features: OFF` and uploads are switched off – **nothing is ever simulated or invented**.
 
 Optional: `GEMINI_MODEL=...` picks a model (default: the newest Flash model; if Google has retired it the client automatically falls back to the next one).
 
@@ -582,7 +588,7 @@ Gemini then **grades the solution against that assignment**: points per requirem
 ├── server.py                      # Multi-threaded zero-dependency HTTP(S) server (--https, --host, --tunnel)
 ├── certs/                         # Auto-generated self-signed HTTPS certificate (git-ignored)
 ├── tests/
-│   ├── test_app.py                # 49 unit tests (models, QR, 1 location test, one-phone lock, head count, CSV, concurrency, API, Gemini pipeline, homework review)
+│   ├── test_app.py                # 50 unit tests (models, QR, 1 location test, one-phone lock, head count, CSV, concurrency, API, Gemini pipeline, homework review)
 │   ├── load_test.py               # 150-300 simultaneous students over HTTP
 │   └── fake_gemini.py             # Local stand-in for the Gemini API (tests run without a key)
 ├── app/
@@ -603,7 +609,6 @@ Gemini then **grades the solution against that assignment**: points per requirem
 │   │   ├── gemini_client.py       # Google Gemini API client (Files API + JSON-schema output)
 │   │   ├── feedback_service.py    # Feedback stream & upvoting rules
 │   │   ├── poll_service.py        # Poll creation, state toggling, & vote recording
-│   │   ├── ml_summary_service.py  # Meeting transcript synthesis & dynamic regeneration
 │   │   ├── code_analysis.py       # Safe zip reading, real metrics, code similarity, GitHub download
 │   │   └── code_review_service.py # Homework review job, anti-hallucination check, comparison
 │   └── handlers/
@@ -668,7 +673,6 @@ Gemini then **grades the solution against that assignment**: points per requirem
 | `POST` | `/api/video/qa` | **Interactive AI Q&A assistant for uploaded video** |
 | `POST` | `/api/attendance/headcount` | Save a photo head count (`faces_detected`, `people_counted`) → compared with check-ins; marks nobody present |
 | `GET` | `/api/attendance/export.csv` | Attendance spreadsheet (CSV) — offline download or live link for Google Sheets `IMPORTDATA` |
-| `POST` | `/api/attendance/photo-scan` | Facial recognition simulation (API only — removed from the UI because it marks students present without a real check-in) |
 | `GET` | `/api/feedback` | Categorized student comments and questions |
 | `POST` | `/api/feedback` | Submits new live/offline question |
 | `GET` | `/api/poll` | Active poll & animated percentage results |

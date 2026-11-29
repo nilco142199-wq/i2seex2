@@ -314,6 +314,9 @@ class ClassroomRequestHandler(BaseHTTPRequestHandler):
         # Security: recordings go to Gemini with the lecturer's API key. Students may upload too,
         # but with limits, so one person (or a stranger with the link) can't use up the key's quota.
         # Checked before a single byte of the file is read.
+        if not self.router._video_service.llm_status()["enabled"]:
+            return self._json_reply(503, {"success": False, "error": "AI summaries are not available: the server "
+                                                                     "has no GEMINI_API_KEY. Nothing was uploaded."})
         refusal = UploadLimiter.check(self)
         if refusal:
             return self._json_reply(429, {"error": refusal})
@@ -355,6 +358,8 @@ class ClassroomRequestHandler(BaseHTTPRequestHandler):
             tmp_path, filename, length / (1024 * 1024),
             title=unquote(self.headers.get("X-Title", "")), topic=unquote(self.headers.get("X-Topic", "")),
             language=self.headers.get("X-Summary-Language", "auto"), mime_type=mime)
+        if video.get("success") is False:
+            return self._json_reply(503, video)
         return self._json_reply(200, {"success": True, "video": video})
 
     MAX_HOMEWORK_ZIP = 30 * 1024 * 1024
@@ -676,7 +681,7 @@ def llm_banner() -> str:
     gc = GeminiClient()
     if gc.enabled:
         return f"🤖 Video summaries: REAL – Google Gemini (tries {gc.models[0]} first)"
-    return "⚪ Video summaries: DEMO MODE (simulated). Set GEMINI_API_KEY to summarise real recordings."
+    return "⚠️ AI features: OFF – set GEMINI_API_KEY (video summaries and homework grading need it; nothing is simulated)."
 
 
 def run(host: str = "127.0.0.1", port: int = 8000, use_https: bool = False, use_tunnel: bool = False):

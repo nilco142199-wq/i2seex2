@@ -68,7 +68,7 @@ class AttendanceService:
     ) -> Dict[str, Any]:
         """Creates or updates a class lecture session with GPS base coordinates."""
         session = ClassSession(
-            course_name=course_name or "CS302 - Advanced OOP",
+            course_name=course_name or "Introduction to Software Engineering (OOP, OOD)",
             classroom_name=classroom_name or ARIEL_UNIVERSITY_NAME,
             classroom_lat=float(classroom_lat),
             classroom_lng=float(classroom_lng),
@@ -591,27 +591,4 @@ class AttendanceService:
             "success": True,
             "is_present": new_status,
             "student": student.to_dict()
-        }
-
-    @_synchronized()
-    def simulate_photo_attendance(self, detected_faces: int = 8) -> Dict[str, Any]:
-        """Simulates automated photo/facial recognition scan."""
-        students = self._datastore.get_all_students()
-        target_count = min(detected_faces, len(students))
-        
-        matched = []
-        for idx, student in enumerate(students):
-            if idx < target_count:
-                student.mark_present(method="face_scan", distance_meters=25.0)
-                matched.append(student.name)
-            else:
-                student.mark_absent()
-
-        return {
-            "success": True,
-            "faces_detected": detected_faces,
-            "biometric_matches": len(matched),
-            "matched_students": matched,
-            "confidence_score": 97.8,
-            "summary": self.get_roster_summary()
         }

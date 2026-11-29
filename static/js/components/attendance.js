@@ -20,7 +20,7 @@ class AttendanceComponent {
     this.currentQrCountdown = 20;
 
     // Student UI State
-    // GPS starts EMPTY – a real (or explicitly simulated) position is required before check-in
+    // GPS starts EMPTY – a real position from the phone is required before check-in
     this.studentGps = { lat: null, lng: null, acquired: false, isSimulated: false, distance: null, status: null };
     this.scannedQrToken = '';
     this.verificationFeedback = null;
@@ -663,6 +663,11 @@ class AttendanceComponent {
   }
 
   async handleSubmitVerification() {
+    if (!this.state.currentStudentId) {
+      this.scanStatus = { type: 'error', message: '👤 First choose your name from the list (or add yourself), then try again.' };
+      this.render();
+      return;
+    }
     const input = this.container ? this.container.querySelector('#input-student-qr-token') : null;
     if (input && input.value.trim()) this.scannedQrToken = QREngine.extractToken(input.value);
 
@@ -1293,6 +1298,11 @@ class AttendanceComponent {
   }
 
   async handleVerifyByNetwork() {
+    if (!this.state.currentStudentId) {
+      this.scanStatus = { type: 'error', message: '👤 First choose your name from the list (or add yourself), then try again.' };
+      this.render();
+      return;
+    }
     const input = this.container.querySelector('#input-student-qr-token');
     if (input && input.value.trim()) this.scannedQrToken = QREngine.extractToken(input.value);
     if (!this.scannedQrToken) {
@@ -1321,6 +1331,11 @@ class AttendanceComponent {
   }
 
   async handleRequestApproval() {
+    if (!this.state.currentStudentId) {
+      this.scanStatus = { type: 'error', message: '👤 First choose your name from the list (or add yourself), then try again.' };
+      this.render();
+      return;
+    }
     const input = this.container.querySelector('#input-student-qr-token');
     if (input && input.value.trim()) this.scannedQrToken = QREngine.extractToken(input.value);
     if (!this.scannedQrToken) {
@@ -1418,6 +1433,7 @@ class AttendanceComponent {
             <div class="flex-1 min-w-0">
               <label for="select-student" class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">I am</label>
               <select id="select-student" ${this.lockedStudentId ? 'disabled' : ''} class="w-full bg-slate-800 text-white text-sm font-bold rounded-lg px-2 py-1 border border-slate-700 disabled:opacity-90">
+                <option value="" ${this.state.currentStudentId ? '' : 'selected'} disabled>— Choose your name —</option>
                 ${[...students].sort((a, b) => a.name.localeCompare(b.name)).map(s => `<option value="${s.student_id}" ${s.student_id === this.state.currentStudentId ? 'selected' : ''}>${s.name} (${s.student_id})</option>`).join('')}
               </select>
             </div>
@@ -1474,7 +1490,6 @@ class AttendanceComponent {
                 ${!gps.acquired ? 'Location is requested automatically after the scan, or tap the button below.'
                   : isWithinRange ? `✓ Within the ${radius.toFixed(0)}m classroom radius.`
                   : `✕ More than ${radius.toFixed(0)}m away — check-in will be rejected.`}
-                ${gps.isSimulated ? ' <em>(simulated)</em>' : ''}
               </div>
             </div>
             ${gps.status ? (gps.status.denied
@@ -1774,22 +1789,6 @@ class AttendanceComponent {
         }
       });
     });
-
-    // Face scan simulator
-    const btnPhoto = this.container.querySelector('#btn-photo-scan');
-    if (btnPhoto) {
-      btnPhoto.addEventListener('click', async () => {
-        const count = prompt('Simulate Photo Scan: Enter number of faces detected in camera (1-10):', '8');
-        if (count !== null) {
-          const num = parseInt(count, 10);
-          if (!isNaN(num)) {
-            await ApiClient.simulatePhotoScan(num);
-            await this.fetchData();
-            this.render();
-          }
-        }
-      });
-    }
 
     // Export CSV
     const btnExport = this.container.querySelector('#btn-export-csv');

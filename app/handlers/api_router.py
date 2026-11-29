@@ -10,7 +10,6 @@ from app.services.attendance_service import AttendanceService
 from app.models.session import ARIEL_UNIVERSITY_NAME, ARIEL_UNIVERSITY_LAT, ARIEL_UNIVERSITY_LNG, DEFAULT_RADIUS_METERS
 from app.services.feedback_service import FeedbackService
 from app.services.poll_service import PollService
-from app.services.ml_summary_service import MLSummaryService
 from app.services.code_review_service import CodeReviewService
 from app.services.video_summary_service import VideoSummaryService
 
@@ -24,7 +23,6 @@ class ApiRouter:
         self._attendance_service = AttendanceService()
         self._feedback_service = FeedbackService()
         self._poll_service = PollService()
-        self._summary_service = MLSummaryService()
         self._review_service = CodeReviewService()
         self._video_service = VideoSummaryService()
 
@@ -110,9 +108,6 @@ class ApiRouter:
             poll = self._poll_service.get_active_poll()
             return 200, {"poll": poll}
 
-        elif path == "/api/summary":
-            return 200, self._summary_service.get_summary()
-
         elif path == "/api/video/list":
             return 200, {"videos": self._video_service.get_all_videos(), "llm": self._video_service.llm_status()}
 
@@ -176,7 +171,7 @@ class ApiRouter:
 
         elif path == "/api/session/create":
             res = self._attendance_service.create_or_update_session(
-                course_name=data.get("course_name", "CS302 - Advanced OOP"),
+                course_name=data.get("course_name", "Introduction to Software Engineering (OOP, OOD)"),
                 classroom_name=data.get("classroom_name", ARIEL_UNIVERSITY_NAME),
                 classroom_lat=data.get("classroom_lat", ARIEL_UNIVERSITY_LAT),
                 classroom_lng=data.get("classroom_lng", ARIEL_UNIVERSITY_LNG),
@@ -239,11 +234,6 @@ class ApiRouter:
             res = self._attendance_service.toggle_status(student_id)
             return (200, res) if res.get("success") else (400, res)
 
-        elif path == "/api/attendance/photo-scan":
-            faces = data.get("detected_faces", 8)
-            res = self._attendance_service.simulate_photo_attendance(int(faces))
-            return 200, res
-
         # Feedback Routes
         elif path == "/api/feedback":
             res = self._feedback_service.add_comment(
@@ -283,26 +273,14 @@ class ApiRouter:
 
         # Video Upload & AI Summarization Routes
         elif path == "/api/video/upload":
-            filename = data.get("filename", "Class_Recording.mp4")
-            filesize = data.get("file_size_mb", 450.0)
-            title = data.get("title")
-            topic = data.get("topic")
-            res = self._video_service.process_uploaded_video(filename, filesize, title, topic)
-            return 200, {"success": True, "video": res}
+            # The old "filename only" upload produced an invented summary – removed. Recordings are
+            # uploaded as real files to /api/video/upload-file and summarised by Gemini.
+            return 410, {"success": False, "error": "Upload the recording file itself (Class Video & AI Summary)."}
 
         elif path == "/api/video/qa":
-            video_id = data.get("video_id", "vid-101")
-            question = data.get("question", "")
-            res = self._video_service.ask_video_qa(video_id, question)
-            return 200, res
+            res = self._video_service.ask_video_qa(data.get("video_id", ""), data.get("question", ""))
+            return (200, res) if res.get("success", True) else (400, res)
 
-        # Summary Routes
-        elif path == "/api/summary/regenerate":
-            topic = data.get("topic", "Advanced OOP Design")
-            res = self._summary_service.generate_custom_summary(topic)
-            return 200, {"success": True, "summary": res}
-
-        # Homework Review Routes
         elif path == "/api/review/analyze":
             res = self._review_service.submit_github(data.get("repo_url", ""), data.get("student_name", ""),
                                                      language=data.get("language", "en"),

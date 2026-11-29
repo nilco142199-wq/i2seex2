@@ -87,8 +87,8 @@ class ClassSession:
     def __init__(
         self,
         session_id: str = "cs302_lec08",
-        course_name: str = "CS302 - Advanced OOP",
-        instructor_name: str = "Prof. Architect",
+        course_name: str = "Introduction to Software Engineering (OOP, OOD)",
+        instructor_name: str = "",
         classroom_name: str = ARIEL_UNIVERSITY_NAME,
         classroom_lat: float = ARIEL_UNIVERSITY_LAT,
         classroom_lng: float = ARIEL_UNIVERSITY_LNG,

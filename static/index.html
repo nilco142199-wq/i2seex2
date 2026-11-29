@@ -108,40 +108,8 @@
       <!-- Live Realtime Stat Counters -->
       <div id="dashboard-metrics-summary"></div>
 
-      <!-- Quick Dual Preview: Live Poll + Latest Questions -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
-              <span>🗳️</span> Live Question in Session
-            </h3>
-            <button onclick="app.state.setActiveTab('polls')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
-              Open Full Polls →
-            </button>
-          </div>
-          <p class="text-xs text-slate-500">Students are currently responding to the active poll. View or cast vote instantly.</p>
-          <div class="p-4 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-            <span class="font-bold text-slate-800 block mb-1">GoF Broadcaster Decoupling Pattern</span>
-            <span class="text-slate-500">Observer Pattern leading with majority responses.</span>
-          </div>
-        </div>
-
-        <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
-              <span>🤖</span> Automated AI Meeting Digest
-            </h3>
-            <button onclick="app.state.setActiveTab('summary')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
-              View Transcript →
-            </button>
-          </div>
-          <p class="text-xs text-slate-500">Zoom AI Companion synthesized Lecture 08 with 5 action items and 92.4% engagement.</p>
-          <div class="p-4 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-            <span class="font-bold text-slate-800 block mb-1">Key Takeaway</span>
-            <span class="text-slate-500">"Favor composition over inheritance to retain runtime flexibility."</span>
-          </div>
-        </div>
-      </div>
+      <!-- Live previews (filled from real data by app.js – empty until something really happens) -->
+      <div id="dashboard-previews" class="grid grid-cols-1 lg:grid-cols-2 gap-6"></div>
     </section>
 
     <!-- TAB 2: AUTOMATED ATTENDANCE -->

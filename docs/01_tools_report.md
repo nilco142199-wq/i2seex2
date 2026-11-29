@@ -31,7 +31,7 @@ Items marked **☐ to confirm** must be tried by the team on their own devices b
 ### Google Gemini (video summaries)
 - **Test:** `tests/fake_gemini.py` emulates the API locally (upload, processing state, `generateContent`, a retired model returning 404); `TestGeminiVideoPipeline` and a browser run with a real 20-second MP4 go through the whole flow.
 - **Result:** upload → *processing* → Hebrew summary with chapters in the UI; chapter click seeks the player; Q&A answers with a timestamp.
-- **Findings:** Cloudflare's free tunnel rejects bodies over 100 MB and cuts responses after 100 s → the summary runs as a **background job** that the page polls, and long recordings are uploaded via `localhost`. Model names are retired over time → the client falls back to the next model on 404. Without a key the feature shows a labelled **demo mode** instead of pretending.
+- **Findings:** Cloudflare's free tunnel rejects bodies over 100 MB and cuts responses after 100 s → the summary runs as a **background job** that the page polls, and long recordings are uploaded via `localhost`. Model names are retired over time → the client falls back to the next model on 404. Without a key the feature is switched off with a clear message – it never pretends.
 
 ### Cloudflare quick tunnel (`python3 server.py --tunnel`)
 - **Test:** laptop + real phones on different networks (Wi-Fi and mobile data).

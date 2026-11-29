@@ -85,7 +85,7 @@ Specify the behaviour of the **CS302 Interactive Classroom Suite**, a web applic
 
 ## 3.4 Implementation status of the LLM / ML requirements
 
-- **FR-V (video summary) uses a real LLM.** `VideoSummaryService.start_video_job()` streams the uploaded recording to the **Google Gemini Files API** through `GeminiClient`, waits until it is processed, and asks the model for a summary that must follow a JSON schema (summary, chapters, takeaways, action items, quotes, topics). Q&A sends the question with the same recording. The key comes from the `GEMINI_API_KEY` environment variable; without it the feature runs in a clearly labelled **demo mode**.
+- **FR-V (video summary) uses a real LLM.** `VideoSummaryService.start_video_job()` streams the uploaded recording to the **Google Gemini Files API** through `GeminiClient`, waits until it is processed, and asks the model for a summary that must follow a JSON schema (summary, chapters, takeaways, action items, quotes, topics). Q&A sends the question with the same recording. The key comes from the `GEMINI_API_KEY` environment variable; without it uploads are refused with a clear message – nothing is simulated.
 - **FR-R (homework review) uses a real LLM.** `CodeBundle` reads the zip, `GeminiClient.review_homework()` returns a JSON review that `CodeReviewService.validate_review()` checks against the real file list. Similarity between students is computed locally (no LLM).
 
 ## 3.5 Non-functional requirements

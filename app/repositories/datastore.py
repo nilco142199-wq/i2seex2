@@ -50,11 +50,11 @@ class DataStore:
         return self.roster_version
 
     def _seed_data(self):
-        # 0. Seed Active Class Session with GPS coordinates and Dynamic QR
+        # 0. Class session settings (Ariel University location, rotating QR) – closed until the lecturer starts it
         self._session = ClassSession(
             session_id="cs302_lec08",
-            course_name="CS302 - Advanced OOP",
-            instructor_name="Dr. Avi Ben-David",
+            course_name="Introduction to Software Engineering (OOP, OOD)",
+            instructor_name="",
             classroom_name=ARIEL_UNIVERSITY_NAME,
             classroom_lat=ARIEL_UNIVERSITY_LAT,
             classroom_lng=ARIEL_UNIVERSITY_LNG,
@@ -62,6 +62,8 @@ class DataStore:
             qr_mode="dynamic",
             qr_rotation_interval_seconds=20
         )
+        # Not "live" until the lecturer presses Start Session – check-ins are closed before that.
+        self._session.is_active = False
 
         # No pre-seeded check-in attempts: the audit log only shows real attempts.
 
@@ -72,111 +74,9 @@ class DataStore:
                 **record
             )
 
-        # 2. Seed Feedback Comments
-        seed_comments = [
-            Comment(
-                comment_id="c1",
-                content="Could you explain the difference between Strategy and State pattern with a quick code snippet?",
-                author_name="דניאל שלמה אהרן",
-                is_anonymous=False,
-                category="question",
-                timestamp="09:15:20",
-                upvotes=7,
-                is_resolved=False
-            ),
-            Comment(
-                comment_id="c2",
-                content="The sound on the live mic had an echo for 2 minutes, but it's clear now!",
-                author_name="Anonymous Student",
-                is_anonymous=True,
-                category="feedback",
-                timestamp="09:18:44",
-                upvotes=2,
-                is_resolved=True
-            ),
-            Comment(
-                comment_id="c3",
-                content="For Exercise 2, can we use Python dataclasses or should we strictly write explicit getters and setters?",
-                author_name="גיא אביב",
-                is_anonymous=False,
-                category="question",
-                timestamp="09:24:11",
-                upvotes=5,
-                is_resolved=False
-            ),
-            Comment(
-                comment_id="c4",
-                content="Offline suggestion: Please upload the UML diagram template for the midterm project.",
-                author_name="דולב אהרון",
-                is_anonymous=False,
-                category="offline",
-                timestamp="09:30:05",
-                upvotes=3,
-                is_resolved=False
-            )
-        ]
-        self._comments.extend(seed_comments)
-
-        # 3. Seed Poll
-        default_poll = Poll(
-            poll_id="poll_01",
-            question="Which GoF pattern best decouples an event broadcaster from dynamic event consumers?",
-            options=[
-                "Observer Pattern",
-                "Factory Method Pattern",
-                "Singleton Pattern",
-                "Adapter Pattern"
-            ],
-            is_active=True,
-            created_at="09:20:00"
-        )
-        # Pre-seed some votes
-        default_poll.record_vote("1", "voter_1")
-        default_poll.record_vote("1", "voter_2")
-        default_poll.record_vote("1", "voter_3")
-        default_poll.record_vote("1", "voter_4")
-        default_poll.record_vote("2", "voter_5")
-        default_poll.record_vote("4", "voter_6")
-        self._polls[default_poll.id] = default_poll
-        self._active_poll_id = default_poll.id
-
-        # 4. Seed Meeting ML Summary
-        self._meeting_summary = MeetingSummary(
-            lecture_id="lec-08",
-            title="Lecture 08: Behavioral Patterns, SOLID Refactoring & Loose Coupling",
-            course_code="CS302 - Advanced OOP",
-            date="Today, 09:00 AM - 10:30 AM",
-            duration="1h 32m",
-            platform="Zoom AI Companion & Meet Transcriber",
-            executive_summary=(
-                "Today's lecture analyzed behavioural design patterns with an emphasis on the Observer "
-                "and Strategy patterns. We explored real-world refactoring from monolithic procedural code "
-                "to clean OOP architecture adhering to the Open/Closed and Dependency Inversion principles. "
-                "Student participation in the live poll reflected strong comprehension of decoupling mechanisms."
-            ),
-            key_takeaways=[
-                "Observer pattern provides publish-subscribe decoupling with 1-to-many relationship.",
-                "Strategy pattern encapsulates interchangeable algorithms behind a common interface.",
-                "Dependency Inversion: High-level modules should depend on abstractions, not concretions.",
-                "Refactoring tip: Replace complex conditional switch statements with polymorphic dispatch.",
-                "Upcoming Ex2 submission requires clean modularity and zero external dependencies."
-            ],
-            action_items=[
-                ActionItem("Submit Assignment 2 (Classroom Dashboard prototype)", "All Students", "Friday 23:59", "pending"),
-                ActionItem("Review Chapter 6 on Behavioral Design Patterns", "All Students", "Next Monday", "pending"),
-                ActionItem("Upload recorded lecture & annotated slides to portal", "Dr. Avi Ben-David", "Today 16:00", "completed"),
-                ActionItem("Host QA Office Hours on Discord / Zoom", "Teaching Assistant", "Wednesday 14:00", "pending")
-            ],
-            transcript_snippets=[
-                TranscriptSnippet("09:12:40", "Dr. Avi Ben-David", "Notice how when the Subject updates its state, it notifies observers via a defined interface.", highlight=True),
-                TranscriptSnippet("09:14:15", "דניאל שלמה אהרן", "Does that mean the Subject has zero knowledge of the concrete observer implementation?", highlight=False),
-                TranscriptSnippet("09:14:28", "Dr. Avi Ben-David", "Precisely! That's the core essence of loose coupling in Object-Oriented Design.", highlight=True),
-                TranscriptSnippet("09:28:10", "גיא אביב", "How does this prevent violation of the Open/Closed Principle?", highlight=False),
-                TranscriptSnippet("09:28:35", "Dr. Avi Ben-David", "Because you can add new observer classes without altering a single line of the subject.", highlight=True)
-            ],
-            topics=["Observer Pattern", "Strategy Pattern", "SOLID Principles", "Loose Coupling", "Refactoring", "Clean Architecture"],
-            engagement_score=92.4
-        )
+        # 2-4. Comments, polls and lecture summaries start EMPTY – only what students and the lecturer
+        #      really write, vote or upload is shown. (No invented comments, votes or transcripts.)
+        self._meeting_summary = None
 
         # 5. Homework reviews start empty: only real student uploads are reviewed (no invented examples).
 

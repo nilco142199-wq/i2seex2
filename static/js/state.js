@@ -19,7 +19,7 @@ class AppState {
     this.pendingQrToken = params.get('token') || params.get('code') || '';
 
     this.activeTab = this.currentRole === 'student' ? 'attendance' : 'dashboard';
-    this.currentStudentId = AppState.storageGet('cs302_student_id') || 's103';
+    this.currentStudentId = AppState.storageGet('cs302_student_id') || '';   // nobody until the student picks their name
     if (this.roleChosen) this.persistRole();
   }
 

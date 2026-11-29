@@ -129,7 +129,7 @@ def generate_roster(count: int = DEFAULT_CLASS_SIZE):
         roster.append(dict(
             student_id=student_id,
             name=f"{first} {last}",
-            email=f"{student_id}@{EMAIL_DOMAIN}",
+            email="",                       # no invented e-mail addresses
             is_present=False,
             check_in_time=None,
             check_in_method="none",

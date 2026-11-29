@@ -4,7 +4,7 @@
  * - Allows instructors to upload lecture recordings (.mp4, .webm, .mov).
  * - Real pipeline: the recording is uploaded to the server, which sends it to Google Gemini
  *   (audio + picture) and stores the structured summary. Without GEMINI_API_KEY the server runs
- *   in clearly-labelled demo mode (simulated text, recording not analysed).
+ *   Without a key uploads are switched off – nothing is simulated.
  * - Extracts timeline chapters, executive summaries, takeaways, action items, and transcripts.
  * - Interactive timestamped Q&A assistant for students and instructors.
  */
@@ -72,20 +72,6 @@ class SummaryComponent {
     }
   }
 
-  /** Demo without a file (only offered when no API key is set): clearly-labelled simulated summary. */
-  async handleDemoUpload() {
-    try {
-      const res = await ApiClient.uploadVideo({
-        filename: 'Demo_Lecture.mp4', fileSizeMb: 0, title: 'Demo lecture (simulated)', topic: ''
-      });
-      await this.fetchVideos();
-      this.selectedVideo = SummaryComponent.escapeDeep(res.video);
-      this.render();
-    } catch (err) {
-      alert('Demo failed: ' + err.message);
-    }
-  }
-
   /** Real upload: file → server → Gemini. Shows upload %, then the server's live processing stage. */
   async handleRealUpload(file, title, topic, language) {
     if (!file) {
@@ -111,7 +97,7 @@ class SummaryComponent {
       });
       const video = res.video;
       this.localVideoUrls[video.video_id] = URL.createObjectURL(file); // play the real file in this tab
-      if (video.status !== 'processing') { // demo mode (no key) – finished immediately
+      if (video.status !== 'processing') { // already finished (should not happen – jobs run in the background)
         this.isProcessing = false;
         this.upload = null;
         await this.fetchVideos();
@@ -208,11 +194,10 @@ class SummaryComponent {
               </span>
               ${this.llm && this.llm.enabled
                 ? `<span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">🟢 Real AI · ${this.llm.provider}</span>`
-                : `<span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">⚪ Demo mode – no GEMINI_API_KEY</span>`}
+                : `<span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-200 border border-rose-400/30">⛔ AI off – no GEMINI_API_KEY on the server</span>`}
             </div>
             <div class="flex items-center gap-4 text-xs text-slate-300">
               <span>📹 Total Processed: <strong>${this.videos.length} Lectures</strong></span>
-              ${vid && typeof vid.engagement_score === 'number' && vid.simulated ? `<span class="bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-full font-bold">Engagement: ${vid.engagement_score}%</span>` : ''}
             </div>
           </div>
 
@@ -222,7 +207,7 @@ class SummaryComponent {
             </h1>
             <p class="text-xs md:text-sm text-slate-300 leading-relaxed max-w-4xl font-normal">
               Upload a lecture recording (.mp4, .webm, .mov). The server sends it to <strong>Google Gemini</strong>, which watches <em>and</em> listens to the whole lecture and returns an executive summary, timestamped chapters, key takeaways, action items and quotes — then answers questions about the lecture.
-              ${this.llm && !this.llm.enabled ? `<br><span class="text-amber-200">${this.llm.hint}</span>` : ''}
+              ${this.llm && !this.llm.enabled ? `<br><span class="text-rose-200">Summaries are turned off on this server: it has no GEMINI_API_KEY. Nothing is simulated – add the key and restart the server.</span>` : ''}
             </p>
           </div>
         </div>
@@ -237,10 +222,7 @@ class SummaryComponent {
               </h3>
               <p class="text-xs text-slate-500">Choose or drop a recording — it is analysed by the AI model and summarised.</p>
             </div>
-            ${this.llm && !this.llm.enabled ? `
-            <button id="btn-quick-demo-upload" class="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs rounded-xl transition inline-flex items-center gap-1.5">
-              <span>🧪</span> Demo without a file (simulated)
-            </button>` : ''}
+
           </div>
 
           <!-- Upload Form / Dropzone -->
@@ -279,7 +261,7 @@ class SummaryComponent {
             </div>
 
             <div class="flex justify-end">
-              <button type="submit" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs transition shadow-sm flex items-center gap-2">
+              <button type="submit" ${this.llm && !this.llm.enabled ? 'disabled title="The server has no GEMINI_API_KEY"' : ''} class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-bold text-xs transition shadow-sm flex items-center gap-2">
                 <span>🚀</span> Upload &amp; Summarise with AI
               </button>
             </div>
@@ -335,9 +317,7 @@ class SummaryComponent {
                     ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800">⏳ Processing</span>'
                     : v.status === 'failed'
                       ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">Failed</span>'
-                      : v.simulated
-                        ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">DEMO</span>'
-                        : '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">🤖 AI summary</span>'}
+                      : '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">🤖 AI summary</span>'}
                 </div>
               </div>
             `).join('')}
@@ -354,13 +334,9 @@ class SummaryComponent {
   renderVideoDetail(vid) {
     const localUrl = this.localVideoUrls[vid.video_id];
     return `
-      ${vid.simulated ? `
-        <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-          ⚠️ <strong>Simulated demo content</strong> — this summary was not produced by an AI model. Set <code>GEMINI_API_KEY</code> and upload a recording for a real summary.
-        </div>` : `
-        <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
-          🤖 Summary generated by <strong>${vid.ai_model}</strong> from the actual recording (audio + video).
-        </div>`}
+      <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+        🤖 Summary generated by <strong>${vid.ai_model}</strong> from the actual recording (audio + video).
+      </div>
       <!-- Video Player & Timeline Chapters Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Left: Video Player Mockup -->
@@ -478,9 +454,9 @@ class SummaryComponent {
               <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
                 <span>🤖</span> Ask AI About This Video
               </h3>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded ${vid.qa_available ? 'text-emerald-700 bg-emerald-50' : 'text-amber-700 bg-amber-50'}">${vid.qa_available ? 'Gemini · real answers' : 'Demo answers'}</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded text-emerald-700 bg-emerald-50">Gemini · from the recording</span>
             </div>
-            <p class="text-xs text-slate-500">${vid.qa_available ? 'Gemini answers from the recording itself, with the timestamp.' : 'Answers are simulated for demo videos.'}</p>
+            <p class="text-xs text-slate-500">Gemini answers from the recording itself, with the timestamp.</p>
 
             <form id="video-qa-form" class="space-y-2">
               <input type="text" name="question" required placeholder="e.g. When is the homework deadline?" class="w-full text-xs p-2.5 border rounded-xl focus:ring-2 focus:ring-indigo-500">
@@ -508,9 +484,6 @@ class SummaryComponent {
   }
 
   attachEventListeners() {
-    // 1-Click Demo Upload Button
-    const btnQuick = this.container.querySelector('#btn-quick-demo-upload');
-    if (btnQuick) btnQuick.addEventListener('click', () => this.handleDemoUpload());
 
     // Chapters / Q&A timestamps → seek the real player
     this.container.querySelectorAll('.chapter-item').forEach(el => {

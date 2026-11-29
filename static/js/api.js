@@ -173,12 +173,6 @@ class ApiClient {
     });
   }
 
-  static async simulatePhotoScan(detectedFaces = 8) {
-    return this.request('/api/attendance/photo-scan', {
-      method: 'POST',
-      body: JSON.stringify({ detected_faces: detectedFaces })
-    });
-  }
 
   // Feedback & Comments
   static async getFeedback(category = 'all') {
@@ -239,16 +233,7 @@ class ApiClient {
   }
 
   // Meeting Summary
-  static async getSummary() {
-    return this.request('/api/summary');
-  }
 
-  static async regenerateSummary(topic) {
-    return this.request('/api/summary/regenerate', {
-      method: 'POST',
-      body: JSON.stringify({ topic })
-    });
-  }
 
   // Video Upload & AI Summarization
   static async getVideoList() {
@@ -259,17 +244,6 @@ class ApiClient {
     return this.request(`/api/video/detail?id=${videoId}`);
   }
 
-  static async uploadVideo({ filename, fileSizeMb, title, topic }) {
-    return this.request('/api/video/upload', {
-      method: 'POST',
-      body: JSON.stringify({
-        filename: filename || 'Class_Recording.mp4',
-        file_size_mb: parseFloat(fileSizeMb || 450.0),
-        title: title || '',
-        topic: topic || ''
-      })
-    });
-  }
 
   /**
    * Uploads the actual recording (raw bytes, not JSON) to /api/video/upload-file.

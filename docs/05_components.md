@@ -27,7 +27,6 @@ flowchart TB
             FS[FeedbackService]
             PS[PollService]
             VS[VideoSummaryService]
-            MS[MLSummaryService]
             CR[CodeReviewService]
         end
         Repo[(DataStore<br/>in-memory repository<br/>lock · roster_version)]
@@ -46,8 +45,8 @@ flowchart TB
     GPS -- "/api/session/active" --> Tunnel
     Tunnel --> HTTP
     HTTP --> Router
-    Router --> AS & FS & PS & VS & MS & CR
-    AS & FS & PS & MS & CR --> Repo
+    Router --> AS & FS & PS & VS & CR
+    AS & FS & PS & CR --> Repo
     Repo --- Models
     HC -. "model download (once)" .-> CDN
     VS -- "GeminiClient: upload video, get summary" --> Gemini
@@ -64,7 +63,7 @@ flowchart TB
 | **Gemini client** | `app/services/gemini_client.py` | Uploads a recording to the Gemini Files API, waits until it is processed, requests a JSON summary / Q&A answer; reads `GEMINI_API_KEY`; falls back to the next model on 404 |
 | **API router** | `app/handlers/api_router.py` | Maps method + path to a service call; parses JSON/query; passes per-request client info (device ids, IP) |
 | **AttendanceService** | `app/services/attendance_service.py` | All attendance rules: session start/end, QR+GPS verification, one-phone-per-student, Wi-Fi check, approvals, head count, roster summary with versioning, CSV export, self-registration |
-| **Other services** | `feedback_service.py`, `poll_service.py`, `video_summary_service.py`, `ml_summary_service.py`, `code_review_service.py` | Comments, polls, video summary (+Q&A), lecture summary, homework review & comparison |
+| **Other services** | `feedback_service.py`, `poll_service.py`, `video_summary_service.py`, `code_review_service.py` | Comments, polls, video summary (+Q&A), lecture summary, homework review & comparison |
 | **Repository** | `app/repositories/datastore.py`, `seed_students.py` | Single in-memory store (Singleton); thread lock; roster version; class roster (104 students from the lecturer's list) |
 | **Domain models** | `app/models/*.py` | Encapsulated entities and value objects; HMAC token + Haversine logic in `ClassSession` |
 | **Front-end shell** | `static/index.html`, `js/components/app.js`, `js/state.js`, `js/api.js` | Role chooser, tabs, observer state, background sync (instructor 5 s, students 10 s), API facade, device id |
