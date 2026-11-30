@@ -45,7 +45,7 @@
 | `QREngine` (JS) | browser test with a fake camera showing the projected QR | QR rendered by the instructor view decodes in the student view |
 | `ThreadedHTTPServer` | `tests/load_test.py` | 150 students: 0 failures, p95 verify ≈ 250 ms; 300 students: 0 failures |
 
-**Current result:** `Ran 50 tests … OK` and load test `✅ PASS` (150 and 300 students).
+**Current result:** `Ran 51 tests … OK` and load test `✅ PASS` (150 and 300 students).
 
 ## 8.4 Test data
 - Roster = the **lecturer's class list: 104 students**, Hebrew names, no ID numbers (`seed_students.py`); everyone starts absent.

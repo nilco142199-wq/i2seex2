@@ -78,7 +78,7 @@ Diagrams are written in Mermaid and render directly on GitHub.
 | **A modern browser** (Chrome, Edge, Safari, Firefox) | Camera + GPS APIs | — |
 | **cloudflared** *(recommended for phone testing)* | Public HTTPS link for `--tunnel` | `brew install cloudflared` → `cloudflared --version` |
 | **OpenSSL** *(only for `--https`)* | Generates the self-signed certificate automatically | `openssl version` (pre-installed on macOS & most Linux) |
-| Internet *(optional)* | Only for the Rubik font, the head-count model and Gemini video summaries. Styling (`static/css/tailwind.css`) and QR generation/scanning (`static/js/vendor/`) are bundled and work offline. | — |
+| Internet *(optional)* | Only for the head-count model and the Gemini features (video summaries, homework grading). The font is the device's own system font (SF Pro on Apple devices). Styling (`static/css/tailwind.css`) and QR generation/scanning (`static/js/vendor/`) are bundled and work offline. | — |
 
 **Installation:**
 
@@ -615,12 +615,12 @@ Gemini then **grades the solution against that assignment**: points per requirem
 │   └── handlers/
 │       └── api_router.py          # Command / Front Controller REST API dispatcher
 └── static/                        # Frontend Single-Page Application (SPA)
-    ├── index.html                 # Responsive dashboard ("engineer's notebook" theme)
+    ├── index.html                 # Responsive dashboard (Apple-style theme)
     ├── gps.html                   # Standalone location test page (/gps)
     ├── css/
     │   ├── tailwind.input.css     # Theme tokens (colors, fonts) – source for tailwind.css
     │   ├── tailwind.css           # Compiled Tailwind (works offline)
-    │   └── custom.css             # Theme: graph-paper page, ink header, highlighter, scanner
+    │   └── custom.css             # Apple-style theme: frosted header, white cards, pill buttons, scanner
     └── js/
         ├── api.js                 # ApiClient (Facade Pattern)
         ├── state.js               # Reactive AppState (Observer) + role from ?role= URL
