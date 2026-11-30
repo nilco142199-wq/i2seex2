@@ -557,7 +557,7 @@ class TestHomeworkReview(unittest.TestCase):
 
     def setUp(self):
         from app.services.gemini_client import GeminiClient
-        GeminiClient._cooldown.clear()
+        GeminiClient._cooldown.clear(); GeminiClient._health.clear(); GeminiClient._health_checked_at = 0
         self.offline = CodeReviewService(DataStore(), gemini=GeminiClient(api_key=""))
 
     def _wait(self, service, sub_id):
@@ -758,6 +758,7 @@ class TestHomeworkReview(unittest.TestCase):
             client.discover = True
             models = client.available_models()
             self.assertEqual(models, ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview"])
+            client.discover, client.models = False, models          # fixed order: test the thinking fallback alone
             text = client.generate([{"file_data": {"file_uri": "https://fake/files/abc123", "mime_type": "video/mp4"}},
                                     {"text": "Question: when is the homework due?"}])
             self.assertTrue(text)
@@ -853,6 +854,30 @@ class TestOnlineDeployment(unittest.TestCase):
         info = json.loads(self._call("/api/server-info")[2])
         self.assertTrue(info["instructor_auth"]); self.assertFalse(info["is_instructor"]); self.assertIsNone(info["export_key"])
         self.assertEqual(info["mode"], "cloud")
+
+    def test_health_check_puts_working_models_first(self):
+        """All models get a tiny request at the same time; busy / hanging ones go to the end of the line."""
+        import time
+        from tests.fake_gemini import FakeGemini
+        from app.services.gemini_client import GeminiClient
+        fake = FakeGemini(retired_models=(), busy_models=("gemini-2.5-flash",), slow_models=("gemini-2.0-flash",)).start()
+        try:
+            client = GeminiClient(api_key="k", base_url=fake.base_url)
+            client.discover, client.probe_timeout = True, 2
+            t0 = time.time()
+            order = client._model_order()
+            self.assertLess(time.time() - t0, 5)                     # checked in parallel, not one by one
+            self.assertEqual(set(order[:2]), {"gemini-2.5-flash-lite", "gemini-3-flash-preview"})
+            self.assertNotIn("gemini-2.5-flash", order[:2])          # busy → last
+            self.assertNotIn("gemini-2.0-flash", order[:2])          # hangs → last
+            t0 = time.time()
+            client.generate([{"file_data": {"file_uri": "https://fake/files/abc123", "mime_type": "video/mp4"}},
+                             {"text": "Question: when is the homework due?"}])
+            self.assertIn(client.last_model_used, ("gemini-2.5-flash-lite", "gemini-3-flash-preview"))
+            self.assertLess(time.time() - t0, 2)
+        finally:
+            fake.stop()
+            GeminiClient._cooldown.clear(); GeminiClient._health.clear(); GeminiClient._health_checked_at = 0
 
 
 

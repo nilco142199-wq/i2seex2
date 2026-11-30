@@ -289,7 +289,7 @@ python3 -m unittest discover tests -v
 
 Expected ending:
 ```
-Ran 50 tests in 0.0XXs
+Ran 51 tests in 0.0XXs
 
 OK
 ```
@@ -486,6 +486,7 @@ Optional: `GEMINI_MODEL=...` picks a model (default: the newest Flash model; if 
 ### Reliability
 - **Not finishing? Run `python3 tools/check_gemini.py`.** It lists the Flash models your key can use, sends each a tiny request and prints how long it took and what Google answered (the key is never printed). It ends with the model to put in `.env` as `GEMINI_MODEL=...`.
 - **Which models:** the server asks Google which Flash models the key has (stable before preview, newest first) instead of guessing names, and prints them at the first request. Thinking is kept short (`thinkingBudget`) so answers come faster.
+- **Health check:** every 10 minutes the server sends a tiny request to all models **at the same time** (≈10 s) and then uses only the ones that answered, fastest first – Google's newest models are often overloaded or hang. The terminal / Render log shows `🩺 Gemini health check – answering now: …`.
 - **Failed models are skipped for a while:** a model that did not answer is skipped for 10 minutes, one out of quota for 5 minutes, one that does not exist for 24 hours – the next request goes straight to a model that works.
 - **Time limits:** each attempt gets up to 150 s, then the next model is tried; the whole job stops after 5 minutes (7 for long videos) with a clear message. The page shows a timer and what is happening, and the terminal prints one line per attempt (`· Gemini <model>: HTTP <code> after <n> s`).
 - **Google overloaded (503 "high demand"), 429, 500:** each model is retried after 4 s and 10 s, then the next model is used (5 models), then the whole list once more. Only if everything is busy does the page show *"Gemini servers are overloaded – upload again in a few minutes"*.
@@ -588,7 +589,7 @@ Gemini then **grades the solution against that assignment**: points per requirem
 ├── server.py                      # Multi-threaded zero-dependency HTTP(S) server (--https, --host, --tunnel)
 ├── certs/                         # Auto-generated self-signed HTTPS certificate (git-ignored)
 ├── tests/
-│   ├── test_app.py                # 50 unit tests (models, QR, 1 location test, one-phone lock, head count, CSV, concurrency, API, Gemini pipeline, homework review)
+│   ├── test_app.py                # 51 unit tests (models, QR, 1 location test, one-phone lock, head count, CSV, concurrency, API, Gemini pipeline, homework review)
 │   ├── load_test.py               # 150-300 simultaneous students over HTTP
 │   └── fake_gemini.py             # Local stand-in for the Gemini API (tests run without a key)
 ├── app/

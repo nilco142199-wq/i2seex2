@@ -17,6 +17,7 @@ import json
 import os
 import re
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -63,7 +64,7 @@ class GeminiClient:
     DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-2.5-flash",
                       "gemini-2.5-flash-lite"]
     TRANSIENT_STATUSES = (429, 500, 502, 503, 504)   # "try again later" answers
-    retry_delays = (4, 10)                             # seconds between retries of one model
+    retry_delays = (3,)                                # one quick retry, then the next (healthy) model
     MAX_FREE_TIER_BYTES = 2 * 1024 ** 3  # Files API: 2 GB per file on the free tier
 
     DEFAULT_BASE = "https://generativelanguage.googleapis.com"
@@ -221,18 +222,69 @@ class GeminiClient:
     COOLDOWN_SECONDS = {504: 600, 429: 300, 404: 86400}
 
     def _cool(self, model: str, status: int) -> None:
-        secs = self.COOLDOWN_SECONDS.get(status)
+        secs = self.COOLDOWN_SECONDS.get(status) or (120 if status in (500, 502, 503) else None)
         if secs:
             GeminiClient._cooldown[model] = time.time() + secs
+            GeminiClient._health.pop(model, None)
+
+    # Health check: every few minutes all models get a tiny request AT THE SAME TIME; real jobs then go to
+    # the models that answered, fastest first. (Google's newest models are often overloaded or hang.)
+    _health: Dict[str, float] = {}      # model -> seconds it took to answer (models that failed are absent)
+    _health_checked_at = 0.0
+    _health_lock = threading.Lock()
+    HEALTH_TTL = 600
+    probe_timeout = 12
+
+    def _probe(self, model: str) -> Optional[float]:
+        body = json.dumps({"contents": [{"role": "user", "parts": [{"text": "Reply with JSON: {\"answer\": \"ok\"}"}]}],
+                           "generationConfig": {"temperature": 0, "maxOutputTokens": 20}}).encode("utf-8")
+        t = time.monotonic()
+        try:
+            status, _, _ = self._request("POST", f"{self.base_url}/v1beta/models/{model}:generateContent",
+                                         body, {"Content-Type": "application/json"}, timeout=self.probe_timeout)
+        except GeminiError:
+            return None
+        if status != 200:
+            self._cool(model, status)
+            return None
+        return time.monotonic() - t
+
+    def _check_health(self, models: List[str]) -> None:
+        with GeminiClient._health_lock:
+            if time.time() - GeminiClient._health_checked_at < self.HEALTH_TTL and GeminiClient._health:
+                return
+            results: Dict[str, float] = {}
+
+            def run(m: str) -> None:
+                took = self._probe(m)
+                if took is not None:
+                    results[m] = took
+
+            threads = [threading.Thread(target=run, args=(m,), daemon=True) for m in models[:8]]
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join(self.probe_timeout + 3)
+            GeminiClient._health = dict(results)
+            GeminiClient._health_checked_at = time.time()
+            ok = ", ".join(f"{m} {t:.1f}s" for m, t in sorted(results.items(), key=lambda kv: kv[1])) or "none"
+            print(f"  🩺 Gemini health check – answering now: {ok}", flush=True)
 
     def _model_order(self) -> List[str]:
         models = self.available_models() if self.discover else list(self.models)
+        if self.discover:
+            self._check_health(models)
+            healthy = GeminiClient._health
+            if healthy:
+                pinned = models[0] if os.environ.get("GEMINI_MODEL") else None
+                good = sorted(healthy, key=lambda m: (m != pinned, healthy[m]))
+                models = good + [m for m in models if m not in healthy]   # untested / failed ones last
         now = time.time()
         ready = [m for m in models if GeminiClient._cooldown.get(m, 0) <= now]
         return ready or models          # everything cooling down → try them all anyway
 
     max_generate_seconds = 300      # whole generate() call, including all retries
-    attempt_timeout = 150           # one request; a model that has not answered by then is skipped
+    attempt_timeout = 120           # one request; a model that has not answered by then is skipped
     thinking_budget = 1024          # newer Gemini models "think" before answering – keep it short (faster)
 
     def generate(self, parts: List[Dict[str, Any]], response_schema: Optional[Dict[str, Any]] = None,
@@ -294,6 +346,7 @@ class GeminiClient:
                         continue                      # busy → retry the same model after a pause
                     break
                 else:
+                    self._cool(model, status)
                     continue                          # still busy after all retries → next model
                 if status in (504, 429):
                     continue                          # timed out / quota → next model
