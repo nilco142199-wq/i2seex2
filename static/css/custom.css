@@ -1,176 +1,197 @@
 /* =====================================================================
-   CS302 Classroom Suite – theme "engineer's notebook"
-   Graph paper · blueprint ink · highlighter for whatever is live right now.
-   Colors and fonts come from Tailwind tokens (css/tailwind.input.css).
+   CS302 Classroom Suite – Apple-style theme
+   Light #f5f5f7 canvas · white surfaces · frosted header · system font · Apple blue.
+   Colours and fonts come from Tailwind tokens (css/tailwind.input.css). Only looks – no logic.
    ===================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
 
 :root {
-  --ink: #16233f;
-  --ink-soft: rgba(22, 35, 63, 0.12);
-  --paper: #f4f6fb;
-  --blueprint: #2a52d9;
-  --highlighter: #ffe14d;
-  --signal: #0e9f8e;
-  --alert: #e5484d;
-  --sheet-shadow: 3px 3px 0 rgba(22, 35, 63, 0.07);
+  --ink: #1d1d1f;
+  --ink-2: #6e6e73;
+  --hairline: rgba(0, 0, 0, 0.08);
+  --paper: #f5f5f7;
+  --blue: #0071e3;
+  --blue-hover: #0077ed;
+  --green: #34c759;
+  --card-shadow: 0 2px 6px rgba(0, 0, 0, 0.04), 0 8px 28px rgba(0, 0, 0, 0.05);
+  --card-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.06), 0 16px 40px rgba(0, 0, 0, 0.08);
+  /* kept for older selectors */
+  --blueprint: var(--blue);
+  --highlighter: var(--blue);
+  --signal: var(--green);
+  --ink-soft: var(--hairline);
 }
 
-/* ---------- Page: graph paper ---------- */
+/* ---------- Page ---------- */
 html { background: var(--paper); }
 body {
-  font-family: "Rubik", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-  font-feature-settings: "tnum" 1;              /* aligned digits in rosters & counters */
-  background-color: var(--paper) !important;
-  background-image:
-    linear-gradient(rgba(42, 82, 217, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(42, 82, 217, 0.07) 1px, transparent 1px),
-    linear-gradient(rgba(42, 82, 217, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(42, 82, 217, 0.035) 1px, transparent 1px);
-  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
-  background-attachment: fixed;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", Roboto, Arial, "Noto Sans Hebrew", sans-serif;
+  background: var(--paper) !important;
   color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.003em;
+  font-feature-settings: "tnum" 1;
 }
-code, pre, .font-mono { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; }
+h1, h2, .text-2xl, .text-3xl, .text-4xl, .text-5xl { letter-spacing: -0.022em; }
+h3, h4, .text-lg, .text-xl { letter-spacing: -0.015em; }
+code, pre:not(.font-sans), .font-mono { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
 
-/* ---------- Header: an ink band ---------- */
+/* ---------- Header: frosted glass ---------- */
 .site-header {
-  background: var(--ink) !important;
-  border-bottom: 0 !important;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 18px rgba(22, 35, 63, 0.18);
-  color: #fff;
+  background: rgba(251, 251, 253, 0.8) !important;
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--hairline) !important;
+  box-shadow: none !important;
+  color: var(--ink);
 }
 .site-header .brand-mark {
-  background: var(--highlighter);
-  color: var(--ink);
-  border-radius: 12px;
-  transform: rotate(-4deg);
-  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.25);
+  background: linear-gradient(180deg, #2c2c2e 0%, #000 100%);
+  color: #fff;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
-.site-header .brand-title { color: #fff; letter-spacing: -0.01em; }
-.site-header .brand-sub { color: #aab6d3; }
+.site-header .brand-title { color: var(--ink); font-weight: 600; letter-spacing: -0.015em; }
+.site-header .brand-sub { color: var(--ink-2); font-weight: 400; }
 .site-header .live-pill {
-  background: rgba(14, 159, 142, 0.18);
-  color: #7de8d3;
-  border: 1px solid rgba(125, 232, 211, 0.35);
-  letter-spacing: 0.02em;
+  background: rgba(52, 199, 89, 0.12);
+  color: #1d7333;
+  border: 0;
+  font-weight: 600;
 }
 .site-header #current-role-badge {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.18);
-}
-.site-header .role-switch { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); }
-.site-header .role-switch span { color: #aab6d3; }
-.site-header .role-switch select { background: #fff; color: var(--ink); }
-
-/* Tabs: the active one is "highlighted" with a marker stroke */
-.site-header nav { border-color: rgba(255, 255, 255, 0.08) !important; }
-.site-header .nav-tab {
-  color: #c3cde3 !important;
-  border-bottom-color: transparent !important;
-  position: relative;
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--ink);
+  border: 0;
   font-weight: 500;
 }
-.site-header .nav-tab:hover { color: #fff !important; }
-.site-header .nav-tab.tab-active { color: #fff !important; font-weight: 600; border-bottom-color: transparent !important; }
-.site-header .nav-tab.tab-active::after {
-  content: "";
-  position: absolute;
-  left: 8px; right: 8px; bottom: 6px;
-  height: 7px;
-  background: var(--highlighter);
-  border-radius: 3px 6px 4px 5px;
-  opacity: 0.9;
-  z-index: -1;
-  transform: skewX(-12deg);
+.site-header .role-switch { background: rgba(0, 0, 0, 0.05); border: 0 !important; border-radius: 10px; }
+.site-header .role-switch span { color: var(--ink-2); }
+.site-header .role-switch select {
+  background: #fff; color: var(--ink); border: 0; border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
-.site-header .nav-tab.tab-active > * { position: relative; }
-.site-header .nav-tab.tab-active { isolation: isolate; color: var(--ink) !important; }
-.site-header .nav-tab.tab-active::after { bottom: 9px; height: calc(100% - 18px); }
 
-/* ---------- Sheets of paper (cards) ---------- */
+/* Tabs: quiet text links, the active one in a soft pill (like Apple's segmented controls) */
+.site-header nav { border: 0 !important; }
+.site-header .nav-tab {
+  color: var(--ink-2) !important;
+  border-bottom-color: transparent !important;
+  font-weight: 500;
+  border-radius: 980px;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+  margin: 6px 2px;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.site-header .nav-tab:hover { color: var(--ink) !important; background: rgba(0, 0, 0, 0.04); }
+.site-header .nav-tab.tab-active {
+  color: var(--ink) !important;
+  background: rgba(0, 0, 0, 0.07);
+  font-weight: 600;
+  border-bottom-color: transparent !important;
+}
+
+/* ---------- Surfaces (cards) ---------- */
 main .bg-white,
 #role-chooser .bg-white {
-  border-color: var(--ink-soft) !important;
-  box-shadow: var(--sheet-shadow) !important;
+  border-color: transparent !important;
+  box-shadow: var(--card-shadow) !important;
 }
-main .rounded-2xl { border-radius: 14px; }
-main .rounded-3xl { border-radius: 18px; }
-main .shadow-sm, main .shadow-xs, main .shadow-2xs, main .shadow-lg, main .shadow-md { box-shadow: var(--sheet-shadow); }
+main .rounded-2xl { border-radius: 18px; }
+main .rounded-3xl { border-radius: 24px; }
+main .shadow-sm, main .shadow-xs, main .shadow-2xs, main .shadow-lg, main .shadow-md { box-shadow: var(--card-shadow); }
+/* inner tiles on a white card: light gray, no outline */
+main .bg-white .bg-slate-50,
+main .bg-white .bg-slate-50\/40 { border-color: transparent !important; }
 
-/* Decorative gradient banners → solid ink (the banner text stays as written) */
+/* Hero banners → Apple's dark product panel */
 main .bg-gradient-to-r,
 main .bg-gradient-to-tr {
   background-image: none !important;
-  background-color: var(--ink) !important;
+  background-color: #1d1d1f !important;
 }
 main .bg-gradient-to-r .text-indigo-100,
-main .bg-gradient-to-r .text-indigo-200 { color: #c3cde3 !important; }
-/* green success gradients (e.g. Verify button) → solid signal teal */
+main .bg-gradient-to-r .text-indigo-200 { color: #a1a1a6 !important; }
+main .bg-gradient-to-r h2 { font-weight: 600; }
 main .bg-gradient-to-r.from-emerald-600,
-main .bg-gradient-to-r.from-emerald-700 { background-color: var(--signal) !important; }
+main .bg-gradient-to-r.from-emerald-700 { background-color: var(--green) !important; }
 
-/* Primary buttons: blueprint ink with a pressed feel */
+/* ---------- Buttons: Apple pills ---------- */
 main button.bg-indigo-600,
-#role-chooser button.bg-indigo-600 {
-  box-shadow: 0 2px 0 #1b2f6b;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease;
+#role-chooser button.bg-indigo-600,
+#auth-modal button.bg-indigo-600 {
+  border-radius: 980px !important;
+  font-weight: 500;
+  box-shadow: none;
+  transition: background-color 0.2s ease, transform 0.1s ease;
 }
-main button.bg-indigo-600:active { transform: translateY(1px); box-shadow: 0 1px 0 #1b2f6b; }
+main button.bg-indigo-600:hover, #auth-modal button.bg-indigo-600:hover { background-color: var(--blue-hover) !important; }
+main button.bg-indigo-600:active { transform: scale(0.98); }
+/* white buttons on the dark hero */
+main .bg-gradient-to-r button.bg-white { border-radius: 980px !important; }
 
-/* Inputs: only the outline is themed – each field keeps its own background/text colors */
-main :where(input, select, textarea) { border-color: var(--ink-soft); }
+/* Inputs */
+main :where(input, select, textarea) { border-color: #d2d2d7; }
+main :where(input, select, textarea):focus { border-color: var(--blue); }
 
 /* Labels in sentence case (no shouting all-caps) */
-main .uppercase { text-transform: none; letter-spacing: 0.01em; }
+main .uppercase { text-transform: none; letter-spacing: 0; }
 
 /* ---------- Phones: compact header ---------- */
 @media (max-width: 640px) {
   .site-header .h-16 { height: auto; padding: 10px 0 6px; gap: 8px; }
   .site-header .brand-sub, .site-header .role-switch > span, .site-header #current-role-badge, .site-header .live-pill { display: none !important; }
   .site-header .brand-title { font-size: 15px; }
-  .site-header .brand-mark { width: 34px; height: 34px; font-size: 16px; }
+  .site-header .brand-mark { width: 32px; height: 32px; font-size: 16px; }
   .site-header .role-switch { padding: 2px; }
   .site-header nav { padding-bottom: 4px; }
+  .site-header .nav-tab { margin: 4px 1px; padding-left: 10px !important; padding-right: 10px !important; }
 }
 
-/* ---------- The projected QR: a ticket with a highlighter timer ---------- */
+/* ---------- The projected QR code ---------- */
 #qr-code-display img, #qr-code-display canvas {
-  border: 3px solid var(--ink);
-  box-shadow: 6px 6px 0 var(--highlighter);
+  border-radius: 20px;
+  border: 10px solid #fff;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
 }
 #qr-countdown-badge {
-  background: var(--highlighter) !important;
-  color: var(--ink) !important;
+  background: rgba(0, 113, 227, 0.1) !important;
+  color: var(--blue) !important;
   border: 0 !important;
-  font-weight: 700;
+  font-weight: 600;
 }
-#qr-short-code {
-  display: inline-block;
-  padding: 0.15em 0.5em;
-  background: linear-gradient(transparent 55%, rgba(255, 225, 77, 0.75) 55%);
-  color: var(--ink) !important;
-}
+#qr-short-code { color: var(--ink) !important; letter-spacing: 0.08em; }
 
 /* ---------- Role chooser (landing) ---------- */
-#role-chooser { background: rgba(22, 35, 63, 0.72) !important; }
+#role-chooser {
+  background: rgba(245, 245, 247, 0.72) !important;
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+}
 #role-chooser [data-choose-role] {
-  border-color: var(--ink-soft) !important;
-  box-shadow: var(--sheet-shadow);
-  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+  border-color: transparent !important;
+  box-shadow: var(--card-shadow);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 #role-chooser [data-choose-role]:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 5px 5px 0 var(--highlighter);
+  transform: translateY(-2px);
+  box-shadow: var(--card-shadow-hover);
   background: #fff !important;
 }
 
+/* ---------- Lecturer password window ---------- */
+#auth-modal {
+  background: rgba(0, 0, 0, 0.32) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+#auth-modal form { box-shadow: 0 24px 80px rgba(0, 0, 0, 0.25) !important; border-radius: 22px !important; }
+
 /* ---------- Focus (keyboard) ---------- */
 :focus-visible {
-  outline: 3px solid var(--highlighter) !important;
+  outline: 3px solid rgba(0, 113, 227, 0.45) !important;
   outline-offset: 2px;
-  box-shadow: 0 0 0 5px var(--ink) !important;
 }
 
 /* ---------- Small utilities used by the components ---------- */
@@ -193,20 +214,20 @@ main .uppercase { text-transform: none; letter-spacing: 0.01em; }
 .ai-spinner {
   width: 14px; height: 14px;
   border-radius: 50%;
-  border: 2px solid rgba(42, 82, 217, 0.25);
-  border-top-color: var(--blueprint);
+  border: 2px solid rgba(0, 113, 227, 0.2);
+  border-top-color: var(--blue);
   display: inline-block;
   animation: spin 0.8s linear infinite;
 }
 @keyframes indeterminate { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
 .indeterminate-bar { animation: indeterminate 1.4s ease-in-out infinite; }
-.dropzone-active { border-color: var(--blueprint) !important; background: #eef3ff !important; }
+.dropzone-active { border-color: var(--blue) !important; background: #f0f6ff !important; }
 
 /* Scrollbars */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #bac3d5; border-radius: 9999px; border: 2px solid var(--paper); }
-::-webkit-scrollbar-thumb:hover { background: #8892a9; }
+::-webkit-scrollbar-thumb { background: #c7c7cc; border-radius: 9999px; border: 2px solid var(--paper); }
+::-webkit-scrollbar-thumb:hover { background: #aeaeb2; }
 
 /* Legacy tab underline (kept for components that still set it) */
 .tab-active { font-weight: 600; }
@@ -222,8 +243,8 @@ main .uppercase { text-transform: none; letter-spacing: 0.01em; }
   left: 5%;
   right: 5%;
   height: 3px;
-  background: linear-gradient(90deg, transparent, var(--highlighter), #fff3a6, var(--highlighter), transparent);
-  box-shadow: 0 0 12px var(--highlighter);
+  background: linear-gradient(90deg, transparent, #2997ff, #fff, #2997ff, transparent);
+  box-shadow: 0 0 12px #2997ff;
   animation: laser-sweep 2s infinite ease-in-out;
   border-radius: 9999px;
   pointer-events: none;
@@ -243,14 +264,14 @@ main .uppercase { text-transform: none; letter-spacing: 0.01em; }
 }
 .reticle-box::before {
   top: 10px; left: 10px;
-  border-top: 3px solid var(--highlighter);
-  border-left: 3px solid var(--highlighter);
+  border-top: 3px solid #fff;
+  border-left: 3px solid #fff;
   border-top-left-radius: 8px;
 }
 .reticle-box::after {
   bottom: 10px; right: 10px;
-  border-bottom: 3px solid var(--highlighter);
-  border-right: 3px solid var(--highlighter);
+  border-bottom: 3px solid #fff;
+  border-right: 3px solid #fff;
   border-bottom-right-radius: 8px;
 }
 
@@ -270,3 +291,17 @@ main :where(p, li, h3, h4, blockquote):not(.text-center):not(.text-right) {
 }
 main :where(p, li, h3, h4, blockquote).text-center,
 main :where(p, li, h3, h4, blockquote).text-right { unicode-bidi: plaintext; }
+
+/* ---------- Apple polish ---------- */
+/* secondary buttons on the dark hero: translucent glass instead of navy */
+main .bg-gradient-to-r button:not(.bg-white) {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: transparent !important;
+  color: #fff !important;
+  border-radius: 980px !important;
+}
+main .bg-gradient-to-r button:not(.bg-white):hover { background: rgba(255, 255, 255, 0.22) !important; }
+/* any remaining dark-blue panel → graphite */
+main .bg-indigo-900, main .bg-indigo-950 { background-color: #1d1d1f !important; }
+/* homework form step numbers: Apple blue */
+#hw-form .bg-amber-300 { background: var(--blue) !important; color: #fff !important; }

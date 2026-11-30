@@ -2,73 +2,90 @@
  * Tailwind source for the local build (static/css/tailwind.css).
  * Rebuild after changing classes:  node tools/build_css.mjs . static/css/tailwind.css
  *
- * Theme: "engineer's notebook" – graph paper, blueprint ink, highlighter.
- * The existing markup uses Tailwind's indigo / slate / emerald / amber names;
- * here those names are re-pointed to the project palette, so every screen is
- * restyled without touching the components' logic.
+ * Theme: Apple-style – system font, #f5f5f7 canvas, white surfaces, Apple blue, iOS system colours.
+ * The existing markup uses Tailwind's indigo / slate / emerald / amber / rose names; here those names
+ * are re-pointed to the Apple palette, so every screen is restyled without touching component logic.
  */
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Rubik", "Segoe UI", system-ui, -apple-system, "Noto Sans Hebrew", Arial, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  /* SF Pro on Mac / iPhone (incl. Hebrew), Segoe UI on Windows, Roboto on Android */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue",
+               "Segoe UI", Roboto, Arial, "Noto Sans Hebrew", sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
 
-  /* Blueprint – primary actions & links (was indigo) */
-  --color-indigo-50: #eef3ff;
-  --color-indigo-100: #dce6ff;
-  --color-indigo-200: #bacdff;
-  --color-indigo-300: #8faeff;
-  --color-indigo-400: #5f86f5;
-  --color-indigo-500: #3d68ee;
-  --color-indigo-600: #2a52d9;
-  --color-indigo-700: #2142b3;
-  --color-indigo-800: #1d378c;
-  --color-indigo-900: #1b2f6b;
-  --color-indigo-950: #16233f;
+  /* Apple blue – primary actions & links (was indigo) */
+  --color-indigo-50: #f0f6ff;
+  --color-indigo-100: #e0edff;
+  --color-indigo-200: #bfdbff;
+  --color-indigo-300: #8cbcff;
+  --color-indigo-400: #4d97f5;
+  --color-indigo-500: #147ce5;
+  --color-indigo-600: #0071e3;
+  --color-indigo-700: #0062c4;
+  --color-indigo-800: #2c2c2e;   /* dark surfaces (Apple graphite) */
+  --color-indigo-900: #1d1d1f;
+  --color-indigo-950: #1d1d1f;
 
-  /* Ink – text, borders, surfaces (was slate) */
-  --color-slate-50: #f4f6fb;
-  --color-slate-100: #eaeef6;
-  --color-slate-200: #d9dfeb;
-  --color-slate-300: #bac3d5;
-  --color-slate-400: #8892a9;
-  --color-slate-500: #626c84;
-  --color-slate-600: #4a5470;
-  --color-slate-700: #36405a;
-  --color-slate-800: #243049;
-  --color-slate-900: #16233f;
-  --color-slate-950: #0e1830;
+  /* Apple neutrals – text, borders, surfaces (was slate) */
+  --color-slate-50: #fbfbfd;
+  --color-slate-100: #f5f5f7;
+  --color-slate-200: #e8e8ed;
+  --color-slate-300: #d2d2d7;
+  --color-slate-400: #aeaeb2;
+  --color-slate-500: #86868b;
+  --color-slate-600: #6e6e73;
+  --color-slate-700: #424245;
+  --color-slate-800: #2c2c2e;
+  --color-slate-900: #1d1d1f;
+  --color-slate-950: #000000;
 
-  /* Signal teal – present / success (was emerald) */
-  --color-emerald-50: #e8faf6;
-  --color-emerald-100: #c9f2e9;
-  --color-emerald-200: #97e4d3;
-  --color-emerald-300: #5acfb8;
-  --color-emerald-400: #27b79c;
-  --color-emerald-500: #0e9f8e;
-  --color-emerald-600: #0b8577;
-  --color-emerald-700: #0b6a60;
-  --color-emerald-800: #0c544d;
-  --color-emerald-900: #0b4540;
+  /* iOS system green – present / success (was emerald) */
+  --color-emerald-50: #effbf2;
+  --color-emerald-100: #d6f5de;
+  --color-emerald-200: #ade9bd;
+  --color-emerald-300: #7ad898;
+  --color-emerald-400: #4cc771;
+  --color-emerald-500: #34c759;
+  --color-emerald-600: #248a3d;
+  --color-emerald-700: #1d7333;
+  --color-emerald-800: #175c29;
+  --color-emerald-900: #124a21;
 
-  /* Highlighter – live / attention (was amber) */
-  --color-amber-50: #fffbe0;
-  --color-amber-100: #fff4b8;
-  --color-amber-200: #ffea80;
-  --color-amber-300: #ffe14d;
-  --color-amber-400: #f5cf1f;
-  --color-amber-500: #e0b400;
-  --color-amber-600: #b88e00;
-  --color-amber-700: #8c6a00;
-  --color-amber-800: #6b5100;
-  --color-amber-900: #574200;
+  /* iOS system orange – attention / waiting (was amber) */
+  --color-amber-50: #fff7ec;
+  --color-amber-100: #ffecd2;
+  --color-amber-200: #ffd8a6;
+  --color-amber-300: #ffc070;
+  --color-amber-400: #ffad3d;
+  --color-amber-500: #ff9f0a;
+  --color-amber-600: #c93400;
+  --color-amber-700: #a32b00;
+  --color-amber-800: #7d2200;
+  --color-amber-900: #5c1a00;
+
+  /* iOS system red – errors (was rose) */
+  --color-rose-50: #fff2f1;
+  --color-rose-100: #ffe0de;
+  --color-rose-200: #ffc2be;
+  --color-rose-300: #ff958e;
+  --color-rose-400: #ff6a60;
+  --color-rose-500: #ff3b30;
+  --color-rose-600: #d70015;
+  --color-rose-700: #b00012;
+  --color-rose-800: #8a000e;
+  --color-rose-900: #66000a;
 
   /* Project tokens */
-  --color-ink: #16233f;
-  --color-paper: #f4f6fb;
-  --color-blueprint: #2a52d9;
-  --color-highlighter: #ffe14d;
-  --color-signal: #0e9f8e;
+  --color-ink: #1d1d1f;
+  --color-paper: #f5f5f7;
+  --color-blueprint: #0071e3;
+  --color-highlighter: #0071e3;
+  --color-signal: #34c759;
+
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.125rem;
+  --radius-3xl: 1.5rem;
 }
 
 /* Tailwind v3 → v4 compatibility (the markup was written for v3 defaults) */

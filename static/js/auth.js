@@ -44,9 +44,9 @@ const Auth = {
       const wrap = document.createElement('div');
       wrap.id = 'auth-modal';
       wrap.className = 'fixed inset-0 z-[100] flex items-center justify-center p-4';
-      wrap.style.background = 'rgba(22,35,63,.72)';
+      wrap.style.background = 'rgba(0,0,0,.32)';
       wrap.innerHTML = `
-        <form class="bg-white rounded-2xl p-6 w-full max-w-sm space-y-4" style="box-shadow:6px 6px 0 #ffe14d" novalidate>
+        <form class="bg-white rounded-2xl p-6 w-full max-w-sm space-y-4" novalidate>
           <div>
             <h2 class="text-lg font-bold text-slate-900">Lecturer password</h2>
             <p class="text-sm text-slate-600 mt-1">Instructor mode is for the lecturer. Students use Student mode – no password needed.</p>

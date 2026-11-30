@@ -324,7 +324,7 @@ class HomeworkReviewComponent {
         </div>
         <p class="text-[11px] text-slate-500 mb-2">Used when the student does not upload an assignment (step 1 → Lecturer's).</p>
         <pre class="text-xs text-slate-600 whitespace-pre-wrap font-sans leading-relaxed overflow-auto max-h-64 flex-1">${E(this.requirements)}</pre>
-        ${this.isLecturer ? '<p class="text-[11px] text-slate-400 mt-2">Paste the real assignment text here. Changing it is allowed only from the instructor computer (localhost).</p>' : ''}
+        ${this.isLecturer ? '<p class="text-[11px] text-slate-400 mt-2">Paste the real assignment text here. Only the lecturer can change it.</p>' : ''}
         ${msg}
       </div>`;
   }

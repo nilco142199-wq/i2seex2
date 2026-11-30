@@ -3,68 +3,69 @@
 @layer theme, base, components, utilities;
 @layer theme {
   :root, :host {
-    --font-sans: "Rubik", "Segoe UI", system-ui, -apple-system, "Noto Sans Hebrew", Arial, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-    --color-amber-50: #fffbe0;
-    --color-amber-100: #fff4b8;
-    --color-amber-200: #ffea80;
-    --color-amber-300: #ffe14d;
-    --color-amber-400: #f5cf1f;
-    --color-amber-500: #e0b400;
-    --color-amber-600: #b88e00;
-    --color-amber-700: #8c6a00;
-    --color-amber-800: #6b5100;
-    --color-amber-900: #574200;
-    --color-emerald-50: #e8faf6;
-    --color-emerald-100: #c9f2e9;
-    --color-emerald-200: #97e4d3;
-    --color-emerald-300: #5acfb8;
-    --color-emerald-400: #27b79c;
-    --color-emerald-500: #0e9f8e;
-    --color-emerald-600: #0b8577;
-    --color-emerald-700: #0b6a60;
-    --color-emerald-800: #0c544d;
-    --color-emerald-900: #0b4540;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue",
+               "Segoe UI", Roboto, Arial, "Noto Sans Hebrew", sans-serif;
+    --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    --color-amber-50: #fff7ec;
+    --color-amber-100: #ffecd2;
+    --color-amber-200: #ffd8a6;
+    --color-amber-300: #ffc070;
+    --color-amber-400: #ffad3d;
+    --color-amber-500: #ff9f0a;
+    --color-amber-600: #c93400;
+    --color-amber-700: #a32b00;
+    --color-amber-800: #7d2200;
+    --color-amber-900: #5c1a00;
+    --color-emerald-50: #effbf2;
+    --color-emerald-100: #d6f5de;
+    --color-emerald-200: #ade9bd;
+    --color-emerald-300: #7ad898;
+    --color-emerald-400: #4cc771;
+    --color-emerald-500: #34c759;
+    --color-emerald-600: #248a3d;
+    --color-emerald-700: #1d7333;
+    --color-emerald-800: #175c29;
+    --color-emerald-900: #124a21;
     --color-teal-600: oklch(60% 0.118 184.704);
     --color-teal-700: oklch(51.1% 0.096 186.391);
     --color-sky-50: oklch(97.7% 0.013 236.62);
     --color-sky-100: oklch(95.1% 0.026 236.824);
     --color-sky-700: oklch(50% 0.134 242.749);
-    --color-indigo-50: #eef3ff;
-    --color-indigo-100: #dce6ff;
-    --color-indigo-200: #bacdff;
-    --color-indigo-300: #8faeff;
-    --color-indigo-400: #5f86f5;
-    --color-indigo-500: #3d68ee;
-    --color-indigo-600: #2a52d9;
-    --color-indigo-700: #2142b3;
-    --color-indigo-800: #1d378c;
-    --color-indigo-900: #1b2f6b;
-    --color-indigo-950: #16233f;
+    --color-indigo-50: #f0f6ff;
+    --color-indigo-100: #e0edff;
+    --color-indigo-200: #bfdbff;
+    --color-indigo-300: #8cbcff;
+    --color-indigo-400: #4d97f5;
+    --color-indigo-500: #147ce5;
+    --color-indigo-600: #0071e3;
+    --color-indigo-700: #0062c4;
+    --color-indigo-800: #2c2c2e;
+    --color-indigo-900: #1d1d1f;
+    --color-indigo-950: #1d1d1f;
     --color-purple-50: oklch(97.7% 0.014 308.299);
     --color-purple-100: oklch(94.6% 0.033 307.174);
     --color-purple-700: oklch(49.6% 0.265 301.924);
-    --color-rose-50: oklch(96.9% 0.015 12.422);
-    --color-rose-100: oklch(94.1% 0.03 12.58);
-    --color-rose-200: oklch(89.2% 0.058 10.001);
-    --color-rose-300: oklch(81% 0.117 11.638);
-    --color-rose-400: oklch(71.2% 0.194 13.428);
-    --color-rose-500: oklch(64.5% 0.246 16.439);
-    --color-rose-600: oklch(58.6% 0.253 17.585);
-    --color-rose-700: oklch(51.4% 0.222 16.935);
-    --color-rose-800: oklch(45.5% 0.188 13.697);
-    --color-rose-900: oklch(41% 0.159 10.272);
-    --color-slate-50: #f4f6fb;
-    --color-slate-100: #eaeef6;
-    --color-slate-200: #d9dfeb;
-    --color-slate-300: #bac3d5;
-    --color-slate-400: #8892a9;
-    --color-slate-500: #626c84;
-    --color-slate-600: #4a5470;
-    --color-slate-700: #36405a;
-    --color-slate-800: #243049;
-    --color-slate-900: #16233f;
-    --color-slate-950: #0e1830;
+    --color-rose-50: #fff2f1;
+    --color-rose-100: #ffe0de;
+    --color-rose-200: #ffc2be;
+    --color-rose-300: #ff958e;
+    --color-rose-400: #ff6a60;
+    --color-rose-500: #ff3b30;
+    --color-rose-600: #d70015;
+    --color-rose-700: #b00012;
+    --color-rose-800: #8a000e;
+    --color-rose-900: #66000a;
+    --color-slate-50: #fbfbfd;
+    --color-slate-100: #f5f5f7;
+    --color-slate-200: #e8e8ed;
+    --color-slate-300: #d2d2d7;
+    --color-slate-400: #aeaeb2;
+    --color-slate-500: #86868b;
+    --color-slate-600: #6e6e73;
+    --color-slate-700: #424245;
+    --color-slate-800: #2c2c2e;
+    --color-slate-900: #1d1d1f;
+    --color-slate-950: #000000;
     --color-black: #000;
     --color-white: #fff;
     --spacing: 0.25rem;
@@ -104,8 +105,8 @@
     --leading-normal: 1.5;
     --leading-relaxed: 1.625;
     --radius-lg: 0.5rem;
-    --radius-xl: 0.75rem;
-    --radius-2xl: 1rem;
+    --radius-xl: 0.875rem;
+    --radius-2xl: 1.125rem;
     --radius-3xl: 1.5rem;
     --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
     --blur-sm: 8px;
@@ -777,7 +778,7 @@
     border-color: var(--color-amber-200);
   }
   .border-amber-200\/30 {
-    border-color: color-mix(in srgb, #ffea80 30%, transparent);
+    border-color: color-mix(in srgb, #ffd8a6 30%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       border-color: color-mix(in oklab, var(--color-amber-200) 30%, transparent);
     }
@@ -786,7 +787,7 @@
     border-color: var(--color-amber-300);
   }
   .border-amber-400\/40 {
-    border-color: color-mix(in srgb, #f5cf1f 40%, transparent);
+    border-color: color-mix(in srgb, #ffad3d 40%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       border-color: color-mix(in oklab, var(--color-amber-400) 40%, transparent);
     }
@@ -801,13 +802,13 @@
     border-color: var(--color-emerald-300);
   }
   .border-emerald-300\/30 {
-    border-color: color-mix(in srgb, #5acfb8 30%, transparent);
+    border-color: color-mix(in srgb, #7ad898 30%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       border-color: color-mix(in oklab, var(--color-emerald-300) 30%, transparent);
     }
   }
   .border-emerald-400\/30 {
-    border-color: color-mix(in srgb, #27b79c 30%, transparent);
+    border-color: color-mix(in srgb, #4cc771 30%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       border-color: color-mix(in oklab, var(--color-emerald-400) 30%, transparent);
     }
@@ -822,7 +823,7 @@
     border-color: var(--color-indigo-400);
   }
   .border-indigo-400\/30 {
-    border-color: color-mix(in srgb, #5f86f5 30%, transparent);
+    border-color: color-mix(in srgb, #4d97f5 30%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       border-color: color-mix(in oklab, var(--color-indigo-400) 30%, transparent);
     }
@@ -849,7 +850,7 @@
     border-color: var(--color-rose-300);
   }
   .border-rose-400\/30 {
-    border-color: color-mix(in srgb, oklch(71.2% 0.194 13.428) 30%, transparent);
+    border-color: color-mix(in srgb, #ff6a60 30%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       border-color: color-mix(in oklab, var(--color-rose-400) 30%, transparent);
     }
@@ -891,7 +892,7 @@
     background-color: var(--color-amber-50);
   }
   .bg-amber-50\/50 {
-    background-color: color-mix(in srgb, #fffbe0 50%, transparent);
+    background-color: color-mix(in srgb, #fff7ec 50%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-amber-50) 50%, transparent);
     }
@@ -903,7 +904,7 @@
     background-color: var(--color-amber-300);
   }
   .bg-amber-300\/20 {
-    background-color: color-mix(in srgb, #ffe14d 20%, transparent);
+    background-color: color-mix(in srgb, #ffc070 20%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-amber-300) 20%, transparent);
     }
@@ -915,7 +916,7 @@
     background-color: var(--color-amber-500);
   }
   .bg-amber-500\/20 {
-    background-color: color-mix(in srgb, #e0b400 20%, transparent);
+    background-color: color-mix(in srgb, #ff9f0a 20%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-amber-500) 20%, transparent);
     }
@@ -927,7 +928,7 @@
     background-color: var(--color-emerald-50);
   }
   .bg-emerald-50\/20 {
-    background-color: color-mix(in srgb, #e8faf6 20%, transparent);
+    background-color: color-mix(in srgb, #effbf2 20%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-emerald-50) 20%, transparent);
     }
@@ -942,13 +943,13 @@
     background-color: var(--color-emerald-500);
   }
   .bg-emerald-500\/15 {
-    background-color: color-mix(in srgb, #0e9f8e 15%, transparent);
+    background-color: color-mix(in srgb, #34c759 15%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-emerald-500) 15%, transparent);
     }
   }
   .bg-emerald-500\/20 {
-    background-color: color-mix(in srgb, #0e9f8e 20%, transparent);
+    background-color: color-mix(in srgb, #34c759 20%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-emerald-500) 20%, transparent);
     }
@@ -960,13 +961,13 @@
     background-color: var(--color-indigo-50);
   }
   .bg-indigo-50\/40 {
-    background-color: color-mix(in srgb, #eef3ff 40%, transparent);
+    background-color: color-mix(in srgb, #f0f6ff 40%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-indigo-50) 40%, transparent);
     }
   }
   .bg-indigo-50\/50 {
-    background-color: color-mix(in srgb, #eef3ff 50%, transparent);
+    background-color: color-mix(in srgb, #f0f6ff 50%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-indigo-50) 50%, transparent);
     }
@@ -981,13 +982,13 @@
     background-color: var(--color-indigo-500);
   }
   .bg-indigo-500\/10 {
-    background-color: color-mix(in srgb, #3d68ee 10%, transparent);
+    background-color: color-mix(in srgb, #147ce5 10%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-indigo-500) 10%, transparent);
     }
   }
   .bg-indigo-500\/20 {
-    background-color: color-mix(in srgb, #3d68ee 20%, transparent);
+    background-color: color-mix(in srgb, #147ce5 20%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-indigo-500) 20%, transparent);
     }
@@ -999,7 +1000,7 @@
     background-color: var(--color-indigo-700);
   }
   .bg-indigo-700\/60 {
-    background-color: color-mix(in srgb, #2142b3 60%, transparent);
+    background-color: color-mix(in srgb, #0062c4 60%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-indigo-700) 60%, transparent);
     }
@@ -1014,13 +1015,13 @@
     background-color: var(--color-rose-50);
   }
   .bg-rose-50\/20 {
-    background-color: color-mix(in srgb, oklch(96.9% 0.015 12.422) 20%, transparent);
+    background-color: color-mix(in srgb, #fff2f1 20%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-rose-50) 20%, transparent);
     }
   }
   .bg-rose-50\/40 {
-    background-color: color-mix(in srgb, oklch(96.9% 0.015 12.422) 40%, transparent);
+    background-color: color-mix(in srgb, #fff2f1 40%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-rose-50) 40%, transparent);
     }
@@ -1032,7 +1033,7 @@
     background-color: var(--color-rose-500);
   }
   .bg-rose-500\/20 {
-    background-color: color-mix(in srgb, oklch(64.5% 0.246 16.439) 20%, transparent);
+    background-color: color-mix(in srgb, #ff3b30 20%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-rose-500) 20%, transparent);
     }
@@ -1047,13 +1048,13 @@
     background-color: var(--color-slate-50);
   }
   .bg-slate-50\/40 {
-    background-color: color-mix(in srgb, #f4f6fb 40%, transparent);
+    background-color: color-mix(in srgb, #fbfbfd 40%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-slate-50) 40%, transparent);
     }
   }
   .bg-slate-50\/50 {
-    background-color: color-mix(in srgb, #f4f6fb 50%, transparent);
+    background-color: color-mix(in srgb, #fbfbfd 50%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-slate-50) 50%, transparent);
     }
@@ -1071,7 +1072,7 @@
     background-color: var(--color-slate-900);
   }
   .bg-slate-900\/80 {
-    background-color: color-mix(in srgb, #16233f 80%, transparent);
+    background-color: color-mix(in srgb, #1d1d1f 80%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-slate-900) 80%, transparent);
     }
@@ -1412,7 +1413,7 @@
     color: var(--color-indigo-700);
   }
   .text-indigo-700\/70 {
-    color: color-mix(in srgb, #2142b3 70%, transparent);
+    color: color-mix(in srgb, #0062c4 70%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       color: color-mix(in oklab, var(--color-indigo-700) 70%, transparent);
     }
@@ -1577,7 +1578,7 @@
       background-color: var(--color-indigo-50);
     }
     .hover\:bg-indigo-50\/30:hover {
-      background-color: color-mix(in srgb, #eef3ff 30%, transparent);
+      background-color: color-mix(in srgb, #f0f6ff 30%, transparent);
     }
     @supports (color: color-mix(in lab, red, red)) {
       .hover\:bg-indigo-50\/30:hover {
@@ -1603,7 +1604,7 @@
       background-color: var(--color-rose-700);
     }
     .hover\:bg-slate-50\/70:hover {
-      background-color: color-mix(in srgb, #f4f6fb 70%, transparent);
+      background-color: color-mix(in srgb, #fbfbfd 70%, transparent);
     }
     @supports (color: color-mix(in lab, red, red)) {
       .hover\:bg-slate-50\/70:hover {
