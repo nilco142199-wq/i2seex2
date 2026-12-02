@@ -4,6 +4,15 @@
 
 ---
 
+> [!IMPORTANT]
+> ### 🔑 Important Note — Full Lecturer Access
+> To explore and test all administrative and lecturer-only features of the platform (creating assignments with deadlines, generating QR attendance sessions, running classroom headcounts, creating live polls, and generating AI lecture summaries), use the following Lecturer Access Code:
+>
+> *Lecturer Code:* Ariel2026
+> * Website URL:* https://cs302-classroom.onrender.com
+
+---
+
 ## 🎯 Problem Statement & Scope
 
 ### The problem
